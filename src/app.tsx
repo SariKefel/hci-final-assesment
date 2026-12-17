@@ -94,7 +94,7 @@ export function App({ store }: { store: ScenarioStore }) {
   const assign = (review: DispatchReview) => runCommand((current) => confirmDispatch(current, review))
 
   const selectedEta = selectedTrip?.state === "en route" ? selectedTrip.eta : null
-  const breakdownUnavailable = breakdownRestriction(selectedTrip)
+  const breakdownUnavailable = breakdownRestriction(selectedTrip, scenario.incidents)
   const etaLabel = selectedTrip && selectedEta !== null
     ? `Advance to selected ETA (${selectedTrip.id} · ${clock(selectedEta)})`
     : selectedTrip ? `Advance to selected ETA (${selectedTrip.id} has no upcoming arrival)`
@@ -120,14 +120,7 @@ export function App({ store }: { store: ScenarioStore }) {
       : result.message)
   }
 
-  async function replaceTanker(review: ReplacementReview) {
-    const result = await runCommand((current) => confirmReplacement(current, review))
-    if (result.ok) {
-      const trip = result.scenario.trips.find(({ id }) => id === result.incident.tripId)
-      if (trip) announce(`${review.tankerId} assigned to ${trip.requestId}. New arrival ${clock(review.eta)}.`)
-    }
-    return result
-  }
+  const replaceTanker = (review: ReplacementReview) => runCommand((current) => confirmReplacement(current, review))
 
   async function reset() {
     if (resetting.current) return

@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test"
 import { advanceClock, correctRequest, createRequest } from "./commands"
-import { createDemoScenario, selectOperations } from "./scenario"
+import { confirmDispatch } from "./dispatch"
+import { confirmReplacement, triggerBreakdown } from "./incidents"
+import { createDemoScenario, minute, selectOperations } from "./scenario"
 
 test("creation accepts 1 to 10,000 whole litres and records the current simulation time", () => {
   const scenario = { ...createDemoScenario(), now: Date.parse("2026-12-17T09:05:00+08:00") }
@@ -58,4 +60,81 @@ test("advance to the next ETA records D-100 arrival without reducing outstanding
   })
   expect(selectOperations(result.scenario).summary).toMatchObject({ active: 1, outstanding: 22000 })
   expect(advanceClock(result.scenario, "next ETA")).toMatchObject({ ok: false })
+})
+
+test("a stale review cannot resolve an incident recreated from reset", () => {
+  const original = createDemoScenario()
+  const first = triggerBreakdown(original, original.trips[0])
+  const reset = createDemoScenario()
+  const second = triggerBreakdown(reset, reset.trips[0])
+  if (!first.ok || !second.ok) throw new Error("D-100 should be eligible for breakdown after each reset")
+
+  const review = {
+    incidentId: first.incident.id,
+    instanceId: first.incident.instanceId,
+    tankerId: "T-02",
+    eta: Date.parse("2026-12-17T09:15:00+08:00"),
+    plannedLitres: 3_000,
+  }
+  expect(second.incident.id).toBe(review.incidentId)
+  expect(confirmReplacement(second.scenario, review)).toMatchObject({ ok: false })
+  expect(selectOperations(second.scenario).openIncidents).toHaveLength(1)
+  expect(confirmReplacement(second.scenario, { ...review, instanceId: second.incident.instanceId })).toMatchObject({ ok: true })
+})
+
+test("breakdown preserves active trip totals and replacement revises ETA from 09:20 to 09:35 MYT", () => {
+  const start = createDemoScenario()
+  const dispatched = confirmDispatch(start, {
+    requestId: "R-101",
+    destination: "Cedar Flats",
+    plannedLitres: 5_000,
+    tankerId: "T-01",
+    eta: Date.parse("2026-12-17T09:20:00+08:00"),
+    override: { bypassedId: "R-102", reason: "Longest wait" },
+  })
+  if (!dispatched.ok) throw new Error("Expected R-101 dispatch with T-01 to succeed")
+
+  const advanced = advanceClock(dispatched.scenario, dispatched.scenario.now + 5 * minute)
+  if (!advanced.ok) throw new Error("Expected 5-minute clock advance to succeed")
+
+  const blocked = triggerBreakdown(advanced.scenario, dispatched.trip)
+  if (!blocked.ok) throw new Error("Expected D-101 breakdown at 09:05 to succeed")
+
+  const blockedView = selectOperations(blocked.scenario)
+  expect(blocked.incident).toMatchObject({
+    id: "I-100",
+    tripId: "D-101",
+    failedTankerId: "T-01",
+    reason: "Tanker breakdown",
+    openedAt: Date.parse("2026-12-17T09:05:00+08:00"),
+    previousEta: Date.parse("2026-12-17T09:20:00+08:00"),
+    resolvedAt: null,
+  })
+  expect(blocked.scenario.trips.find(({ id }) => id === "D-101")).toMatchObject({
+    tankerId: "T-01",
+    state: "blocked",
+    eta: null,
+  })
+  expect(blockedView.tankers.find(({ id }) => id === "T-01")).toMatchObject({ status: "out of service" })
+  expect(blockedView.summary).toEqual({ queued: 2, active: 2, available: 2, outstanding: 22_000 })
+  expect(triggerBreakdown(blocked.scenario, blocked.scenario.trips[1])).toMatchObject({ ok: false })
+
+  const replaced = confirmReplacement(blocked.scenario, {
+    incidentId: blocked.incident.id,
+    instanceId: blocked.incident.instanceId,
+    tankerId: "T-03",
+    eta: Date.parse("2026-12-17T09:35:00+08:00"),
+    plannedLitres: 5_000,
+  })
+  if (!replaced.ok) throw new Error("Expected T-03 replacement to succeed")
+
+  const replacedView = selectOperations(replaced.scenario)
+  expect(replaced.incident).toMatchObject({
+    resolvedAt: Date.parse("2026-12-17T09:05:00+08:00"),
+    replacement: { tankerId: "T-03", eta: Date.parse("2026-12-17T09:35:00+08:00") },
+  })
+  expect(replacedView.openIncidents).toHaveLength(0)
+  expect(replacedView.tankers.find(({ id }) => id === "T-01")).toMatchObject({ status: "out of service", trip: undefined })
+  expect(replacedView.summary).toEqual({ queued: 2, active: 2, available: 1, outstanding: 22_000 })
+  expect(triggerBreakdown(replaced.scenario, replaced.scenario.trips[1])).toMatchObject({ ok: false })
 })

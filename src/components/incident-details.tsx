@@ -1,4 +1,4 @@
-import { AlertTriangle, Truck, X } from "lucide-react"
+import { AlertTriangle, CheckCircle2, Truck, X } from "lucide-react"
 import { useRef, useState } from "react"
 import { compareTankers } from "@/domain/dispatch"
 import type { ReplacementResult, ReplacementReview } from "@/domain/incidents"
@@ -24,7 +24,11 @@ export function IncidentDetails({ incident, request, view, listHref, onConfirm }
   const [selectedId, setSelectedId] = useState<string>()
   const [review, setReview] = useState<ReplacementReview>()
   const [error, setError] = useState("")
-  const saving = useRef(false)
+  const [saving, setSaving] = useState(false)
+  const [notice, setNotice] = useState("")
+  // The closing animation retains the old dialog handlers until it unmounts.
+  const activeReview = useRef<ReplacementReview | null>(null)
+  const confirmedReview = useRef<ReplacementReview | null>(null)
   const title = useRef<HTMLHeadingElement>(null)
   const reviewButton = useRef<HTMLButtonElement>(null)
   const warning = useRef<HTMLParagraphElement>(null)
@@ -35,15 +39,34 @@ export function IncidentDetails({ incident, request, view, listHref, onConfirm }
   const selected = options.find(({ tanker, restriction }) => tanker.id === selectedId && !restriction)?.tanker
   const context = `${request.id} · ${request.site.name}`
 
+  function openReview() {
+    if (selected?.eta == null) return
+    const draft = {
+      incidentId: incident.id, instanceId: incident.instanceId, tankerId: selected.id,
+      eta: selected.eta, plannedLitres: request.outstanding,
+    }
+    setError("")
+    activeReview.current = draft
+    setReview(draft)
+  }
+
+  function cancelReview() {
+    if (!review || activeReview.current !== review) return
+    activeReview.current = null
+    setReview(undefined)
+  }
+
   async function confirm() {
-    if (!review || saving.current) return
-    saving.current = true
+    if (!review || activeReview.current !== review) return
+    activeReview.current = null
+    setSaving(true)
     try {
       const result = await onConfirm(review)
-      if (!result.ok) setError(result.message)
+      if (result.ok) confirmedReview.current = review
+      else setError(result.message)
     } finally {
       setReview(undefined)
-      saving.current = false
+      setSaving(false)
     }
   }
 
@@ -60,6 +83,9 @@ export function IncidentDetails({ incident, request, view, listHref, onConfirm }
         <a className="row-action" href={listHref} aria-label="Close incident details"><X size={18} aria-hidden="true" /></a>
       </div>
       <div className="incident-detail-body">
+        <div role="status" aria-live="polite" aria-atomic="true" className="correction-status">
+          {notice && <p className="inline-success flex items-center gap-2"><CheckCircle2 size={17} aria-hidden="true" />{notice}</p>}
+        </div>
         <dl className="detail-grid">
           <div><dt>Reason</dt><dd>{incident.reason}</dd></div>
           <div><dt>Opened</dt><dd>{timestamp(incident.openedAt)}</dd></div>
@@ -86,22 +112,23 @@ export function IncidentDetails({ incident, request, view, listHref, onConfirm }
             selected={selected?.id} currentTripId={incident.tripId}
             onSelect={(id) => { setSelectedId(id); setError("") }} />
           {!noMatch && <div className="assignment-actions">
-            <Button ref={reviewButton} disabled={selected?.eta == null} onClick={() => {
-              if (selected?.eta == null) return
-              setError("")
-              setReview({ incidentId: incident.id, tankerId: selected.id, eta: selected.eta, plannedLitres: request.outstanding })
-            }}>
+            <Button ref={reviewButton} disabled={selected?.eta == null} onClick={openReview}>
               <Truck size={16} aria-hidden="true" /> Review replacement
             </Button>
           </div>}
         </div>}
       </div>
-      <Dialog open={!!review} onOpenChange={(next) => { if (!next && !saving.current) setReview(undefined) }}>
+      <Dialog open={!!review} onOpenChange={(next) => { if (!next) cancelReview() }}>
         <DialogContent title="Review replacement" description={context} onCloseAutoFocus={(event) => {
           event.preventDefault()
           const button = reviewButton.current
           const target = warning.current ?? (button && !button.disabled ? button : title.current)
           target?.focus()
+          const confirmed = confirmedReview.current
+          if (confirmed) {
+            confirmedReview.current = null
+            setNotice(`${confirmed.tankerId} assigned to ${request.id}. New arrival ${clock(confirmed.eta)}.`)
+          }
         }}>
           {review && <div className="demand-form">
             <dl className="detail-grid">
@@ -111,8 +138,8 @@ export function IncidentDetails({ incident, request, view, listHref, onConfirm }
               <div><dt>Revised ETA</dt><dd>{clock(review.eta)}</dd></div>
             </dl>
             <div className="dialog-actions">
-              <Button variant="secondary" onClick={() => { if (!saving.current) setReview(undefined) }}>Cancel</Button>
-              <Button onClick={confirm}>Confirm replacement</Button>
+              <Button variant="secondary" disabled={saving} onClick={cancelReview}>Cancel</Button>
+              <Button loading={saving} onClick={confirm}>Confirm replacement</Button>
             </div>
           </div>}
         </DialogContent>

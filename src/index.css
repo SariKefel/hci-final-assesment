@@ -324,7 +324,7 @@ button.app-button, .primary-link {
 .comparison-heading, .trip-summary, .assignment-actions { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
 .comparison-heading p { margin-top: .2rem; }
 .trip-summary { background: var(--secondary); border-radius: var(--radius); padding: .85rem; }
-.assignment .storage-notice { margin: 0; }
+.assignment .storage-notice, .incident-detail-body .storage-notice { margin: 0; }
 .tanker-options { display: grid; gap: .4rem; }
 .tanker-option {
   display: flex; flex-wrap: wrap; align-items: center; padding: 0 .7rem; border: 1px solid var(--border); border-radius: var(--radius-control);

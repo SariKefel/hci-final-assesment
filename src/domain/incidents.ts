@@ -4,10 +4,11 @@ import { selectOperations, type Incident, type Scenario, type ScenarioEvent, typ
 
 export const breakdownReason = "Tanker breakdown"
 
-export function breakdownRestriction(trip: Trip | undefined) {
+export function breakdownRestriction(trip: Trip | undefined, incidents: readonly Incident[]) {
   if (!trip) return "select an en-route trip in Deliveries"
   if (trip.state === "blocked") return `${trip.id} is already blocked`
   if (trip.state !== "en route") return `${trip.id} is no longer en route`
+  if (incidents.some(({ tripId }) => tripId === trip.id)) return `${trip.id} already had a breakdown`
 }
 
 type IncidentResult =
@@ -24,15 +25,16 @@ function updateTrip(scenario: Scenario, trip: Trip, event: ScenarioEvent) {
 
 export function triggerBreakdown(scenario: Scenario, selection: Pick<Trip, "id" | "tankerId" | "eta">): IncidentResult {
   const trip = scenario.trips.find(({ id }) => id === selection.id)
-  const restriction = breakdownRestriction(trip)
+  const restriction = breakdownRestriction(trip, scenario.incidents)
   if (restriction) return { ok: false, message: `Cannot trigger breakdown: ${restriction}.` }
-  if (!trip || trip.tankerId !== selection.tankerId || trip.eta !== selection.eta ||
-      scenario.incidents.some(({ tripId, resolvedAt }) => tripId === trip.id && resolvedAt === null)) {
+  if (!trip || trip.tankerId !== selection.tankerId || trip.eta !== selection.eta) {
     return { ok: false, message: "The selected trip changed. Check its current status in Deliveries." }
   }
 
   const incident: Incident = {
     id: `I-${Math.max(99, ...scenario.incidents.map(({ id }) => Number(id.slice(2)))) + 1}`,
+    // Reset reuses the visible demo IDs. Old reviews must only apply to their original incident.
+    instanceId: crypto.randomUUID(),
     tripId: trip.id,
     failedTankerId: trip.tankerId,
     reason: breakdownReason,
@@ -56,6 +58,7 @@ export function triggerBreakdown(scenario: Scenario, selection: Pick<Trip, "id" 
 
 export interface ReplacementReview {
   incidentId: string
+  instanceId?: string
   tankerId: string
   eta: number
   plannedLitres: number
@@ -64,8 +67,9 @@ export interface ReplacementReview {
 export function confirmReplacement(scenario: Scenario, review: ReplacementReview): IncidentResult {
   const incident = scenario.incidents.find(({ id }) => id === review.incidentId)
   const trip = scenario.trips.find(({ id }) => id === incident?.tripId)
-  if (!incident || incident.resolvedAt !== null || trip?.state !== "blocked" || trip.tankerId !== incident.failedTankerId) {
-    return { ok: false, message: "This incident no longer has a blocked trip to recover. Check the current incident status." }
+  if (!incident || incident.instanceId !== review.instanceId || incident.resolvedAt !== null ||
+      trip?.state !== "blocked" || trip.tankerId !== incident.failedTankerId) {
+    return { ok: false, message: "The incident changed. Check the current incident status before reviewing a replacement." }
   }
 
   const view = selectOperations(scenario)

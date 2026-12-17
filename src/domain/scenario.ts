@@ -46,6 +46,7 @@ export interface Trip {
 
 export interface Incident {
   id: string
+  instanceId?: string
   tripId: string
   failedTankerId: string
   reason: string

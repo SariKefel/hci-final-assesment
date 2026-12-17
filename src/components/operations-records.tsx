@@ -45,7 +45,7 @@ export function OperationsRecords({ page, filter, selectedTrip, selectedTanker, 
       </div>
       {selectedTrip && destination && <Delivery trip={selectedTrip} request={destination} listHref={listHref} onOpenRequest={onOpenRequest}
         incidentLink={deliveryIncident && incidentHref(deliveryIncident.id)} />}
-      {selectedIncident && incidentRequest && <IncidentDetails key={selectedIncident.id} incident={selectedIncident}
+      {selectedIncident && incidentRequest && <IncidentDetails key={selectedIncident.instanceId ?? selectedIncident.id} incident={selectedIncident}
         request={incidentRequest} view={view} listHref={filter === "open" ? "#incidents?status=open" : "#incidents"} onConfirm={onReplace} />}
       <section className="records-panel" aria-labelledby="records-title">
         <div className="section-heading">
