@@ -1,5 +1,5 @@
 import { ArrowDownWideNarrow, ArrowUpRight, ListFilter, Plus, Search } from "lucide-react"
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { queryRequests, type RequestFilters } from "@/domain/request-query"
 import { sites, type RequestRecord } from "@/domain/scenario"
 import { age, litres } from "@/lib/format"
@@ -18,6 +18,7 @@ export function Requests({
   onAdd: (trigger: HTMLElement) => void
 }) {
   const [filters, setFilters] = useState<RequestFilters>({ status: initialStatus })
+  const searchInput = useRef<HTMLInputElement>(null)
   const rows = queryRequests(requests, filters)
   const filtered = Boolean(filters.search?.trim() || filters.district || filters.priority || filters.status)
   const emptyQueue = !requests.some(({ status }) => status === "queued") && (filters.status === "queued" || !requests.length)
@@ -28,6 +29,7 @@ export function Requests({
 
   function clearFilters() {
     setFilters(({ sort }) => ({ sort }))
+    searchInput.current?.focus()
   }
 
   return (
@@ -45,7 +47,7 @@ export function Requests({
           <label className="filter-field search-field">
             <span>Search</span>
             <span className="field-icon"><Search size={17} aria-hidden="true" />
-              <input type="search" placeholder="Site, district or request ID" value={filters.search ?? ""} onChange={(event) => setFilter("search", event.currentTarget.value)} />
+              <input ref={searchInput} type="search" placeholder="Site, district or request ID" value={filters.search ?? ""} onChange={(event) => setFilter("search", event.currentTarget.value)} />
             </span>
           </label>
           <label className="filter-field">

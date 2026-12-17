@@ -108,7 +108,9 @@ test("confirmed changes survive reload and reset restores the clock and filters"
   await detail.getByLabel("Delivery site").selectOption("hill")
   await detail.getByLabel("Requested litres").fill("2000")
   await detail.getByRole("button", { name: "Save correction" }).click()
-  await expect(page.getByRole("dialog", { name: "Hill Court" })).toContainText("Demand corrected to 2,000 L for Hill Court.")
+  const corrected = page.getByRole("dialog", { name: "Hill Court" })
+  await expect(corrected).toContainText("Demand corrected to 2,000 L for Hill Court.")
+  await expect(corrected.getByRole("status")).toHaveText("R-105 updated.")
   await page.keyboard.press("Escape")
 
   await page.reload()
@@ -172,4 +174,56 @@ test("an open breakdown is visible above the fold and links to the incident", as
   await expect(incident.getByText("Tanker breakdown")).toBeInViewport({ ratio: 1 })
   await incident.getByRole("link", { name: "View incidents" }).click()
   await expect(page.getByRole("row", { name: /I-100.*Tanker breakdown.*D-100.*T-04/ })).toBeVisible()
+})
+
+test("at a zoomed width only the request table scrolls horizontally", async ({ page }) => {
+  await page.setViewportSize({ width: 683, height: 720 })
+  await page.goto("/#requests")
+  await expect(page.getByRole("button", { name: "Add request" })).toBeVisible()
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(683)
+  expect(await page.getByRole("region", { name: "Water requests" }).evaluate((table) =>
+    table.scrollWidth > table.clientWidth
+  )).toBe(true)
+})
+
+test("two tabs share one saved scenario and allocate distinct IDs", async ({ context, page }) => {
+  const second = await context.newPage()
+  await Promise.all([page.goto("/#requests"), second.goto("/#requests")])
+
+  async function prepare(target: Page, site: string) {
+    await target.getByRole("button", { name: "Add request" }).click()
+    const dialog = target.getByRole("dialog")
+    await dialog.getByLabel("Delivery site").selectOption(site)
+    await dialog.getByLabel("Requested litres").fill("2500")
+    await dialog.getByLabel("Priority").selectOption("standard")
+    return dialog.getByRole("button", { name: "Save request" })
+  }
+
+  const saves = await Promise.all([prepare(page, "cedar"), prepare(second, "bay")])
+  await Promise.all(saves.map((save) => save.click()))
+  await expect(page.getByRole("row", { name: /R-106/ })).toBeVisible()
+  await expect(second.getByRole("row", { name: /R-106/ })).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole("row", { name: /R-105/ })).toHaveCount(1)
+  await expect(page.getByRole("row", { name: /R-106/ })).toHaveCount(1)
+  await expect(page.getByRole("row", { name: /Cedar Flats R-10[56].*2,500 L/ })).toBeVisible()
+  await expect(page.getByRole("row", { name: /Bay Clinic R-10[56].*2,500 L/ })).toBeVisible()
+})
+
+test("an empty queue identifies that nobody is waiting", async ({ page }) => {
+  const scenario = createDemoScenario()
+  await page.addInitScript(({ key, records }) => localStorage.setItem(key, records), {
+    key: scenarioKey,
+    records: JSON.stringify({
+      version: 1,
+      scenario: { ...scenario, requests: scenario.requests.filter(({ id }) => id === "R-104") },
+    }),
+  })
+  await page.goto("/")
+  await page.getByRole("link", { name: /Queued requests 0/ }).click()
+  await expect(page.getByRole("heading", { name: "The queue is empty" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "No matching requests" })).toHaveCount(0)
+  await page.getByRole("button", { name: "Clear filters" }).click()
+  await expect(page.getByRole("searchbox")).toBeFocused()
+  await expect(page.getByRole("row", { name: /Hill Court.*R-104/ })).toBeVisible()
 })

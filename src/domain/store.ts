@@ -9,7 +9,10 @@ function decode(raw: string | null): Scenario | undefined {
     if (version === 1 && Number.isFinite(scenario.now) && [
       scenario.requests, scenario.tankers, scenario.trips, scenario.incidents, scenario.receipts,
     ].every(Array.isArray)) {
-      return scenario
+      return {
+        ...scenario,
+        trips: (scenario.trips as Scenario["trips"]).map((trip) => ({ ...trip, history: trip.history ?? [] })),
+      }
     }
   } catch {
     // A damaged save falls back to the demo records.
@@ -17,7 +20,7 @@ function decode(raw: string | null): Scenario | undefined {
   return undefined
 }
 
-export function createScenarioStore(getStorage: () => Storage) {
+export function createScenarioStore(getStorage: () => Storage, locks?: LockManager) {
   let storage: Storage | undefined
   let scenario = createDemoScenario()
 
@@ -28,8 +31,10 @@ export function createScenarioStore(getStorage: () => Storage) {
   try {
     const target = getStorage()
     scenario = decode(target.getItem(scenarioKey)) ?? scenario
-    // Check write access as well as read access so the notice can appear on load.
-    write(target, scenario)
+    // Probe without writing the scenario back over another tab's changes.
+    const probeKey = `${scenarioKey}-probe`
+    target.setItem(probeKey, "")
+    target.removeItem(probeKey)
     storage = target
   } catch {
     storage = undefined
@@ -60,22 +65,27 @@ export function createScenarioStore(getStorage: () => Storage) {
         }
       }
     },
-    update<T>(command: (current: Scenario) => { scenario: Scenario; value: T }): T {
-      let current = snapshot.scenario
-      try {
-        if (storage) current = decode(storage.getItem(scenarioKey)) ?? current
-      } catch {
-        storage = undefined
+    async update<T>(command: (current: Scenario) => { scenario: Scenario; value: T }): Promise<T> {
+      function commit() {
+        let current = snapshot.scenario
+        try {
+          if (storage) current = decode(storage.getItem(scenarioKey)) ?? createDemoScenario()
+        } catch {
+          storage = undefined
+        }
+
+        const result = command(current)
+        try {
+          if (storage && result.scenario !== current) write(storage, result.scenario)
+        } catch {
+          storage = undefined
+        }
+        publish(result.scenario)
+        return result.value
       }
 
-      const result = command(current)
-      try {
-        if (storage && result.scenario !== current) write(storage, result.scenario)
-      } catch {
-        storage = undefined
-      }
-      publish(result.scenario)
-      return result.value
+      // Keep the read, command and write together when tabs share a save.
+      return storage && locks ? locks.request(scenarioKey, commit) : commit()
     },
   }
 }

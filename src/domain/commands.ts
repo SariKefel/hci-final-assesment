@@ -1,4 +1,4 @@
-import { sites, type Scenario, type WaterRequest } from "./scenario"
+import { hasDispatched, nextArrivalTime, sites, type Scenario, type ScenarioEvent, type WaterRequest } from "./scenario"
 
 export interface DemandInput {
   siteId: string
@@ -11,7 +11,7 @@ export interface NewRequestInput extends DemandInput {
 
 export type RequestErrors = Partial<Record<keyof NewRequestInput | "form", string>>
 
-type RequestResult =
+export type RequestResult =
   | { ok: false; errors: RequestErrors }
   | { ok: true; scenario: Scenario; id: string; message: string }
 
@@ -62,7 +62,7 @@ export const dispatchLock = "Site and volume are locked because this request has
 export function correctRequest(scenario: Scenario, id: string, input: DemandInput): RequestResult {
   const request = scenario.requests.find((record) => record.id === id)
   if (!request) return { ok: false, errors: { form: "This request is no longer available." } }
-  if (scenario.trips.some(({ requestId }) => requestId === id)) {
+  if (hasDispatched(scenario.trips, id)) {
     return { ok: false, errors: { form: dispatchLock } }
   }
 
@@ -89,18 +89,27 @@ export function correctRequest(scenario: Scenario, id: string, input: DemandInpu
   }
 }
 
-export function advanceClock(scenario: Scenario, now: number): Scenario {
-  const arriving = scenario.trips.filter((trip) => trip.state === "en route" && trip.eta !== null && trip.eta <= now)
-  return {
-    ...scenario,
-    now,
-    trips: scenario.trips.map((trip) => arriving.includes(trip) ? { ...trip, state: "awaiting receipt" } : trip),
-    requests: scenario.requests.map((request) => {
-      const trip = arriving.find(({ requestId }) => requestId === request.id)
-      return trip ? {
-        ...request,
-        history: [...request.history, { at: trip.eta ?? now, description: `${trip.tankerId} arrived on trip ${trip.id}.` }],
-      } : request
-    }),
+type ClockResult = { ok: true; scenario: Scenario } | { ok: false; message: string }
+
+export function advanceClock(scenario: Scenario, target: number | "next ETA"): ClockResult {
+  const now = target === "next ETA" ? nextArrivalTime(scenario.trips) : target
+  if (now === undefined) return { ok: false, message: "No en-route trips have an ETA." }
+  if (!Number.isSafeInteger(now) || now <= scenario.now || !Number.isFinite(new Date(now).getTime())) {
+    return { ok: false, message: "Choose a time after the current simulation time." }
   }
+
+  const arrivals = new Map<string, ScenarioEvent>()
+  const trips = scenario.trips.map((trip) => {
+    if (trip.state !== "en route" || trip.eta === null || trip.eta > now) return trip
+
+    const event = { at: trip.eta, description: `${trip.tankerId} arrived on trip ${trip.id}.` }
+    arrivals.set(trip.requestId, event)
+    return { ...trip, state: "awaiting receipt" as const, history: [...trip.history, event] }
+  })
+  const requests = scenario.requests.map((request) => {
+    const arrival = arrivals.get(request.id)
+    return arrival ? { ...request, history: [...request.history, arrival] } : request
+  })
+
+  return { ok: true, scenario: { ...scenario, now, trips, requests } }
 }

@@ -3,7 +3,7 @@ import type { NewRequestInput, RequestErrors } from "@/domain/commands"
 import { sites, type RequestRecord } from "@/domain/scenario"
 import { Button } from "./arc/button/button"
 
-export type SaveDemand = (input: NewRequestInput) => RequestErrors | undefined
+export type SaveDemand = (input: NewRequestInput) => Promise<RequestErrors | undefined>
 
 export function RequestForm({ request, onSave, onCancel }: {
   request?: RequestRecord
@@ -12,25 +12,37 @@ export function RequestForm({ request, onSave, onCancel }: {
 }) {
   const [errors, setErrors] = useState<RequestErrors>({})
   const formRef = useRef<HTMLFormElement>(null)
-  const saved = useRef(false)
+  const submitting = useRef(false)
+  const [saving, setSaving] = useState(false)
 
   useEffect(() => {
     const first = ["siteId", "litres", "priority"].find((name) => errors[name as keyof RequestErrors])
     if (first) (formRef.current?.elements.namedItem(first) as HTMLElement | null)?.focus()
   }, [errors])
 
-  function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (saved.current) return
+    if (submitting.current) return
+    submitting.current = true
+    setSaving(true)
 
     const values = new FormData(event.currentTarget)
-    const errors = onSave({
-      siteId: String(values.get("siteId") ?? ""),
-      litres: String(values.get("litres") ?? ""),
-      priority: String(values.get("priority") ?? ""),
-    })
-    if (errors) setErrors(errors)
-    else saved.current = true
+    try {
+      const result = await onSave({
+        siteId: String(values.get("siteId") ?? ""),
+        litres: String(values.get("litres") ?? ""),
+        priority: String(values.get("priority") ?? ""),
+      })
+      if (result) {
+        setErrors(result)
+        submitting.current = false
+        setSaving(false)
+      }
+    } catch {
+      setErrors({ form: "Could not save this request. Try again." })
+      submitting.current = false
+      setSaving(false)
+    }
   }
 
   function fieldError(name: keyof RequestErrors) {
@@ -67,8 +79,8 @@ export function RequestForm({ request, onSave, onCancel }: {
       </div>}
       {fieldError("form")}
       <div className="dialog-actions">
-        <Button type="button" variant="secondary" onClick={onCancel}>Cancel</Button>
-        <Button type="submit" className="app-button">{request ? "Save correction" : "Save request"}</Button>
+        <Button type="button" variant="secondary" disabled={saving} onClick={onCancel}>Cancel</Button>
+        <Button type="submit" className="app-button" loading={saving}>{request ? "Save correction" : "Save request"}</Button>
       </div>
     </form>
   )

@@ -5,7 +5,7 @@ import { App } from "./app"
 import { createScenarioStore } from "./domain/store"
 import "./index.css"
 
-const store = createScenarioStore(() => window.localStorage)
+const store = createScenarioStore(() => window.localStorage, navigator.locks)
 window.addEventListener("storage", store.handleStorage)
 
 createRoot(document.getElementById("root")!).render(

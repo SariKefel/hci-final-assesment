@@ -12,7 +12,7 @@ export const sites = [
 export type Site = (typeof sites)[number]
 export type SiteId = Site["id"]
 
-export interface RequestEvent {
+export interface ScenarioEvent {
   at: number
   description: string
 }
@@ -23,7 +23,7 @@ export interface WaterRequest {
   createdAt: number
   requestedLitres: number
   priority: Priority
-  history: readonly RequestEvent[]
+  history: readonly ScenarioEvent[]
 }
 
 export interface Tanker {
@@ -40,6 +40,7 @@ export interface Trip {
   plannedLitres: number
   state: TripStatus
   eta: number | null
+  history: readonly ScenarioEvent[]
 }
 
 export interface Incident {
@@ -79,25 +80,27 @@ export function createDemoScenario(): Scenario {
   }
 
   const inTransit = request("R-104", "hill", "08:00", 3000)
+  const start = onDemoDay("09:00")
+  const inProgress = { at: start, description: "T-04 is en route on trip D-100 at the start of the simulation." }
   return {
-    now: onDemoDay("09:00"),
+    now: start,
     requests: [
       request("R-101", "cedar", "06:00", 5000),
       request("R-102", "bay", "08:30", 4000, "critical"),
       request("R-103", "lake", "07:45", 10000),
       {
         ...inTransit,
-        history: [...inTransit.history, { at: onDemoDay("08:55"), description: "T-04 dispatched on trip D-100." }],
+        history: [...inTransit.history, inProgress],
       },
     ],
     tankers: [
       { id: "T-01", capacity: 5000, travelMinutes: 20, outOfService: false },
       { id: "T-02", capacity: 3000, travelMinutes: 15, outOfService: false },
       { id: "T-03", capacity: 8000, travelMinutes: 30, outOfService: false },
-      { id: "T-04", capacity: 5000, travelMinutes: 20, outOfService: false },
+      { id: "T-04", capacity: 5000, travelMinutes: null, outOfService: false },
       { id: "T-05", capacity: 10000, travelMinutes: null, outOfService: true },
     ],
-    trips: [{ id: "D-100", requestId: "R-104", tankerId: "T-04", plannedLitres: 3000, state: "en route", eta: onDemoDay("09:15") }],
+    trips: [{ id: "D-100", requestId: "R-104", tankerId: "T-04", plannedLitres: 3000, state: "en route", eta: onDemoDay("09:15"), history: [inProgress] }],
     incidents: [],
     receipts: [],
   }
@@ -122,6 +125,18 @@ export function oldestFirst(a: WaterRequest, b: WaterRequest) {
   return a.createdAt - b.createdAt || a.id.localeCompare(b.id, "en", { numeric: true })
 }
 
+export function hasDispatched(trips: readonly Trip[], id: string) {
+  return trips.some(({ requestId }) => requestId === id)
+}
+
+export function nextArrivalTime(trips: readonly Trip[]) {
+  let next: number | undefined
+  for (const { state, eta } of trips) {
+    if (state === "en route" && eta !== null && (next === undefined || eta < next)) next = eta
+  }
+  return next
+}
+
 export function selectOperations(scenario: Scenario) {
   const activeTrips = scenario.trips.filter(({ state }) => state !== "completed")
   const deliveredByRequest = new Map<string, number>()
@@ -144,7 +159,7 @@ export function selectOperations(scenario: Scenario) {
       outstanding,
       status: visit && visit.state !== "completed" ? visit.state : outstanding > 0 ? "queued" : "fulfilled",
       ageMinutes: Math.floor((scenario.now - request.createdAt) / minute),
-      hasDispatched: scenario.trips.some(({ requestId }) => requestId === request.id),
+      hasDispatched: hasDispatched(scenario.trips, request.id),
     }
   })
 
