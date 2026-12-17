@@ -11,6 +11,7 @@ import { RequestForm } from "@/components/request-form"
 import { Requests } from "@/components/requests"
 import { confirmDispatch, type DispatchReview } from "@/domain/dispatch"
 import { advanceClock, advanceToTrip, correctRequest, createRequest } from "@/domain/commands"
+import { breakdownRestriction, confirmReplacement, triggerBreakdown, type ReplacementReview } from "@/domain/incidents"
 import { createDemoScenario, minute, selectOperations, type Scenario } from "@/domain/scenario"
 import type { ScenarioStore } from "@/domain/store"
 import { clock, date, litres } from "@/lib/format"
@@ -53,10 +54,11 @@ export function App({ store }: { store: ScenarioStore }) {
 
   useEffect(() => {
     if (previousHash.current !== hash) {
-      const previousTrip = new URLSearchParams(previousHash.current.split("?")[1]).get("trip")
+      const previousParams = new URLSearchParams(previousHash.current.split("?")[1])
       previousHash.current = hash
       setSelection(undefined)
-      const target = document.getElementById("delivery-title") ?? document.getElementById(`trip-${previousTrip}`)
+      const target = document.getElementById("delivery-title") ?? document.getElementById("incident-detail-title") ??
+        document.getElementById(`trip-${previousParams.get("trip")}`) ?? document.getElementById(`incident-${previousParams.get("incident")}`)
       const heading = target ?? document.getElementById("page-title")
       // A closing modal restores focus once the workspace is available again.
       if (!heading?.closest('[aria-hidden="true"]')) heading?.focus()
@@ -92,6 +94,7 @@ export function App({ store }: { store: ScenarioStore }) {
   const assign = (review: DispatchReview) => runCommand((current) => confirmDispatch(current, review))
 
   const selectedEta = selectedTrip?.state === "en route" ? selectedTrip.eta : null
+  const breakdownUnavailable = breakdownRestriction(selectedTrip)
   const etaLabel = selectedTrip && selectedEta !== null
     ? `Advance to selected ETA (${selectedTrip.id} · ${clock(selectedEta)})`
     : selectedTrip ? `Advance to selected ETA (${selectedTrip.id} has no upcoming arrival)`
@@ -107,6 +110,23 @@ export function App({ store }: { store: ScenarioStore }) {
     const arrivals = result.scenario.trips.filter((trip) => trip.arrivedAt !== undefined && trip.arrivedAt > scenario.now)
     const notice = arrivals.length ? ` ${arrivals.map(({ id }) => id).join(", ")} arrived. Awaiting receipt.` : ""
     announce(`Simulation clock advanced to ${clock(result.scenario.now)}.${notice}`)
+  }
+
+  async function breakDown() {
+    if (!selectedTrip || breakdownUnavailable) return
+    const result = await runCommand((current) => triggerBreakdown(current, selectedTrip))
+    announce(result.ok
+      ? `${selectedTrip.id} is blocked. ${result.incident.failedTankerId} is out of service.`
+      : result.message)
+  }
+
+  async function replaceTanker(review: ReplacementReview) {
+    const result = await runCommand((current) => confirmReplacement(current, review))
+    if (result.ok) {
+      const trip = result.scenario.trips.find(({ id }) => id === result.incident.tripId)
+      if (trip) announce(`${review.tankerId} assigned to ${trip.requestId}. New arrival ${clock(review.eta)}.`)
+    }
+    return result
   }
 
   async function reset() {
@@ -172,6 +192,12 @@ export function App({ store }: { store: ScenarioStore }) {
                 onSelect: () => { void advanceTime("selected ETA") },
               },
               {
+                label: `Trigger breakdown (${breakdownUnavailable ?? selectedTrip?.id})`,
+                icon: <AlertTriangle size={17} />,
+                disabled: Boolean(breakdownUnavailable),
+                onSelect: () => { void breakDown() },
+              },
+              {
                 label: "Reset demo",
                 icon: <RotateCcw size={17} />,
                 destructive: true,
@@ -198,7 +224,9 @@ export function App({ store }: { store: ScenarioStore }) {
               <Assignment key={fleetRequest.id} request={fleetRequest} view={view} onConfirm={assign} inFleet />
             </section>
           </> : (page.id === "fleet" || page.id === "deliveries" || page.id === "incidents") &&
-            <OperationsRecords selectedTrip={selectedTrip} page={page.id} selectedTanker={params.get("tanker")} filter={filter} view={view} scenario={scenario} onOpenRequest={openRequest} />}
+            <OperationsRecords selectedTrip={selectedTrip} page={page.id} selectedTanker={params.get("tanker")}
+              selectedIncidentId={params.get("incident")} filter={filter} view={view} scenario={scenario}
+              onOpenRequest={openRequest} onReplace={replaceTanker} />}
         </main>
       </div>
 

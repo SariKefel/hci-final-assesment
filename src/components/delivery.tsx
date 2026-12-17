@@ -16,11 +16,12 @@ export function TankerLink({ id }: { id: string }) {
   return <a className="text-link" href={`#fleet?tanker=${id}`}>{id}</a>
 }
 
-export function Delivery({ trip, request, listHref, onOpenRequest }: {
+export function Delivery({ trip, request, listHref, onOpenRequest, incidentLink }: {
   trip: Trip
   request: RequestRecord
   listHref: string
   onOpenRequest: OpenRequest
+  incidentLink?: string
 }) {
   return (
     <section className="records-panel delivery" aria-labelledby="delivery-title">
@@ -38,10 +39,12 @@ export function Delivery({ trip, request, listHref, onOpenRequest }: {
           </button></dd></div>
           <div><dt>Tanker</dt><dd><TankerLink id={trip.tankerId} /></dd></div>
           <div><dt>Planned volume</dt><dd>{litres(trip.plannedLitres)}</dd></div>
+          {trip.state === "blocked" && <div><dt>Remaining</dt><dd>{litres(request.outstanding)}</dd></div>}
           <div><dt>ETA</dt><dd>{trip.eta === null ? "Unavailable" : clock(trip.eta)}</dd></div>
           {trip.arrivedAt !== undefined && <div><dt>Actual arrival</dt><dd>{clock(trip.arrivedAt)}</dd></div>}
         </dl>
         <div className="history">
+          {trip.state === "blocked" && <p className="subtle">Arrival and receipt are unavailable while this trip is blocked. {incidentLink && <a className="text-link" href={incidentLink}>Open incident</a>}</p>}
           <h3>Trip timeline</h3>
           <ol>{trip.history.map((event, index) => <li key={index}>
             <time dateTime={new Date(event.at).toISOString()}>{timestamp(event.at)}</time>

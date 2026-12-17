@@ -51,6 +51,8 @@ export interface Incident {
   reason: string
   openedAt: number
   resolvedAt: number | null
+  previousEta?: number | null
+  replacement?: { tankerId: string; eta: number }
 }
 
 export interface Receipt {

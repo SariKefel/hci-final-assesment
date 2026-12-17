@@ -5,6 +5,7 @@ import { queryRequests } from "@/domain/request-query"
 import type { Operations, RequestRecord } from "@/domain/scenario"
 import { age, clock, litres, number } from "@/lib/format"
 import { Badge, EmptyRecords, TableRegion } from "./record-ui"
+import { incidentHref } from "./incident-details"
 
 export type OpenRequest = (request: RequestRecord, trigger: HTMLElement) => void
 
@@ -71,10 +72,13 @@ export function Overview({ view, onOpenRequest }: { view: Operations; onOpenRequ
             <span className="incident-icon">{urgent ? <ShieldAlert aria-hidden="true" size={22} /> : <ShieldCheck aria-hidden="true" size={22} />}</span>
             <div>
               <p className="incident-state">{urgent ? urgent.reason : "No open incidents"}</p>
-              <p className="subtle">{urgent ? [urgent.failedTankerId, affected?.site.name, clock(urgent.openedAt)].filter(Boolean).join(" · ") : "No deliveries need incident follow-up."}</p>
+              {urgent ? <>
+                <p className="subtle">{urgent.failedTankerId} · {clock(urgent.openedAt)}</p>
+                {affected && <p className="subtle">{affected.id} · {affected.site.name} · {litres(affected.outstanding)} remaining</p>}
+              </> : <p className="subtle">No deliveries need incident follow-up.</p>}
             </div>
           </div>
-          <a className="text-link" href="#incidents?status=open">View incidents <ArrowRight size={15} aria-hidden="true" /></a>
+          <a className="text-link" href={urgent ? incidentHref(urgent.id, true) : "#incidents?status=open"}>View incidents <ArrowRight size={15} aria-hidden="true" /></a>
         </section>
       </div>
 

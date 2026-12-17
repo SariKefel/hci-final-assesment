@@ -345,6 +345,7 @@ button.app-button, .primary-link {
 .fleet-assignment .assignment { padding: 1rem; }
 .fleet-assignment label { column-gap: 1.25rem; }
 .delivery-body { border-top: 1px solid var(--border); display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; padding: 1rem; }
+.incident-detail-body { border-top: 1px solid var(--border); display: grid; gap: 1rem; padding: 1rem; }
 .delivery .history { border: none; padding: 0; }
 .delivery .history li:last-child { padding-bottom: 0; }
 .delivery .detail-grid { align-content: start; }

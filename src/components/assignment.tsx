@@ -5,8 +5,9 @@ import type { Operations, RequestRecord } from "@/domain/scenario"
 import { clock, litres } from "@/lib/format"
 import { Button } from "./arc/button/button"
 import { Dialog, DialogContent } from "./arc/dialog/dialog"
-import { deliveryHref, TripLink } from "./delivery"
+import { deliveryHref } from "./delivery"
 import { Badge } from "./record-ui"
+import { TankerOptions } from "./tanker-options"
 
 export interface AssignmentProps {
   view: Operations
@@ -91,24 +92,8 @@ export function Assignment({ view, request, onConfirm, activeOnly, onViewDeliver
           {!inFleet && <a className="text-link" href={`#fleet?request=${request.id}`}>Open Fleet <ArrowUpRight size={15} aria-hidden="true" /></a>}
         </div>
         {noMatch && <p className="storage-notice"><AlertTriangle size={17} aria-hidden="true" />{noMatch} {request.id} stays queued. Retry when capacity changes.</p>}
-        <fieldset className="tanker-options">
-          <legend className="sr-only">Tanker for {request.id}</legend>
-          {options.map(({ tanker, restriction }) => (
-            <div key={tanker.id} className="tanker-option" data-selected={selected?.id === tanker.id}>
-              <label>
-                <input type="radio" name="tanker" value={tanker.id} checked={selected?.id === tanker.id}
-                  disabled={!!restriction} onChange={() => { setTankerId(tanker.id); setError("") }} />
-                <span><strong>{tanker.id}</strong><span className="row-id">{litres(tanker.capacity)}</span></span>
-                <span><Badge state={tanker.status} /><span className="row-id">{tanker.position}</span></span>
-                <span className="numeric">
-                  {tanker.eta !== null && <span className="row-id">{tanker.trip ? "Trip ETA" : "ETA"} {clock(tanker.eta)}</span>}
-                  {restriction && <span className="restriction">{restriction}</span>}
-                </span>
-              </label>
-              {tanker.trip && <TripLink id={tanker.trip.id} />}
-            </div>
-          ))}
-        </fieldset>
+        <TankerOptions options={options} label={`Tanker for ${request.id}`} name="tanker" selected={selected?.id}
+          onSelect={(id) => { setTankerId(id); setError("") }} />
         {!noMatch && <div className="assignment-actions">
           {bypassed && <div className="form-field">
             <label htmlFor="override">Reason for skipping {bypassed.id} · {bypassed.site.name} (rank 1)</label>
