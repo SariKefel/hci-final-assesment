@@ -91,6 +91,14 @@ export function correctRequest(scenario: Scenario, id: string, input: DemandInpu
 
 type ClockResult = { ok: true; scenario: Scenario } | { ok: false; message: string }
 
+export function advanceToTrip(scenario: Scenario, tripId: string, expectedEta: number): ClockResult {
+  const trip = scenario.trips.find(({ id }) => id === tripId)
+  if (trip?.state !== "en route" || trip.eta !== expectedEta) {
+    return { ok: false, message: "The selected trip changed. Check its current status and ETA in Deliveries." }
+  }
+  return advanceClock(scenario, expectedEta)
+}
+
 export function advanceClock(scenario: Scenario, target: number | "next ETA"): ClockResult {
   const now = target === "next ETA" ? nextArrivalTime(scenario.trips) : target
   if (now === undefined) return { ok: false, message: "No en-route trips have an ETA." }
@@ -104,7 +112,7 @@ export function advanceClock(scenario: Scenario, target: number | "next ETA"): C
 
     const event = { at: trip.eta, description: `${trip.tankerId} arrived on trip ${trip.id}.` }
     arrivals.set(trip.requestId, event)
-    return { ...trip, state: "awaiting receipt" as const, history: [...trip.history, event] }
+    return { ...trip, arrivedAt: trip.eta, state: "awaiting receipt" as const, history: [...trip.history, event] }
   })
   const requests = scenario.requests.map((request) => {
     const arrival = arrivals.get(request.id)

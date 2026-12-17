@@ -1,21 +1,21 @@
 import { Clock3, LockKeyhole, Pencil, Pin } from "lucide-react"
 import { useRef, useState } from "react"
 import { dispatchLock, type DemandInput, type RequestResult } from "@/domain/commands"
-import type { RequestRecord } from "@/domain/scenario"
 import { age, litres, timestamp } from "@/lib/format"
+import { Assignment, type AssignmentProps } from "./assignment"
 import { Button } from "./arc/button/button"
 import { Badge } from "./record-ui"
 import { RequestForm } from "./request-form"
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "./ui/sheet"
 
-export function RequestDetails({ request, onClose, onReturnFocus, onCorrect }: {
-  request: RequestRecord
+export function RequestDetails({ request, view, onConfirm, activeOnly, onClose, onReturnFocus, onCorrect }: AssignmentProps & {
   onClose: () => void
   onReturnFocus: () => void
   onCorrect: (input: DemandInput) => Promise<RequestResult>
 }) {
   const [editing, setEditing] = useState(false)
   const [saved, setSaved] = useState<string>()
+  const returningToTrip = useRef(false)
   const editButton = useRef<HTMLButtonElement>(null)
   const title = useRef<HTMLHeadingElement>(null)
 
@@ -28,13 +28,17 @@ export function RequestDetails({ request, onClose, onReturnFocus, onCorrect }: {
     <Sheet open onOpenChange={(open) => { if (!open) onClose() }}>
       <SheetContent
         onOpenAutoFocus={(event) => { event.preventDefault(); title.current?.focus() }}
-        onCloseAutoFocus={(event) => { event.preventDefault(); onReturnFocus() }}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault()
+          if (returningToTrip.current) document.getElementById("delivery-title")?.focus()
+          else onReturnFocus()
+        }}
         onEscapeKeyDown={(event) => { if (editing) { event.preventDefault(); closeEditor() } }}
       >
         <div className="sheet-heading">
           <p className="request-code">{request.id}</p>
           <SheetTitle ref={title} tabIndex={-1}>{request.site.name}</SheetTitle>
-          <SheetDescription><Pin aria-hidden="true" size={15} /> {request.site.district}</SheetDescription>
+          <SheetDescription><Pin aria-hidden="true" size={15} /> {request.site.district} · {litres(request.outstanding)} remaining</SheetDescription>
           <div className="sheet-badges"><Badge state={request.status} /><Badge state={request.priority} /></div>
         </div>
         <div className="sheet-body">
@@ -63,6 +67,8 @@ export function RequestDetails({ request, onClose, onReturnFocus, onCorrect }: {
                 </div>
               </section>
             )}
+            <Assignment request={request} view={view} onConfirm={onConfirm} activeOnly={activeOnly}
+              onViewDelivery={() => { returningToTrip.current = true; onClose() }} />
             {request.hasDispatched ? <p className="lock-note"><LockKeyhole size={17} aria-hidden="true" /> {dispatchLock}</p> :
               <Button ref={editButton} type="button" variant="secondary" onClick={() => {
                 setSaved(undefined)

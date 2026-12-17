@@ -11,7 +11,14 @@ function decode(raw: string | null): Scenario | undefined {
     ].every(Array.isArray)) {
       return {
         ...scenario,
-        trips: (scenario.trips as Scenario["trips"]).map((trip) => ({ ...trip, history: trip.history ?? [] })),
+        // Earlier saves only specified T-04's seeded ETA, not its travel time once released.
+        tankers: (scenario.tankers as Scenario["tankers"]).map((tanker) =>
+          tanker.id === "T-04" && tanker.travelMinutes === null ? { ...tanker, travelMinutes: 15 } : tanker),
+        trips: (scenario.trips as Scenario["trips"]).map((trip) => ({
+          ...trip,
+          ...(trip.state === "awaiting receipt" && trip.arrivedAt === undefined && trip.eta !== null ? { arrivedAt: trip.eta } : {}),
+          history: trip.history ?? [],
+        })),
       }
     }
   } catch {

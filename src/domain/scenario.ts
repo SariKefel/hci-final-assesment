@@ -40,6 +40,7 @@ export interface Trip {
   plannedLitres: number
   state: TripStatus
   eta: number | null
+  arrivedAt?: number
   history: readonly ScenarioEvent[]
 }
 
@@ -97,7 +98,7 @@ export function createDemoScenario(): Scenario {
       { id: "T-01", capacity: 5000, travelMinutes: 20, outOfService: false },
       { id: "T-02", capacity: 3000, travelMinutes: 15, outOfService: false },
       { id: "T-03", capacity: 8000, travelMinutes: 30, outOfService: false },
-      { id: "T-04", capacity: 5000, travelMinutes: null, outOfService: false },
+      { id: "T-04", capacity: 5000, travelMinutes: 15, outOfService: false },
       { id: "T-05", capacity: 10000, travelMinutes: null, outOfService: true },
     ],
     trips: [{ id: "D-100", requestId: "R-104", tankerId: "T-04", plannedLitres: 3000, state: "en route", eta: onDemoDay("09:15"), history: [inProgress] }],
@@ -116,7 +117,16 @@ export interface RequestRecord extends WaterRequest {
 }
 
 export type FleetStatus = "available" | "assigned" | "out of service"
+const stagingPoints: Record<string, string> = {
+  "T-01": "Cedar depot",
+  "T-02": "West pump station",
+  "T-03": "Lakeside depot",
+  "T-04": "Hill depot",
+}
+
 export interface TankerRecord extends Tanker {
+  position: string
+  eta: number | null
   status: FleetStatus
   trip: Trip | undefined
 }
@@ -173,7 +183,15 @@ export function selectOperations(scenario: Scenario) {
   }))
   const tankers = scenario.tankers.map((tanker): TankerRecord => {
     const trip = activeTrips.find(({ tankerId }) => tankerId === tanker.id)
-    return { ...tanker, trip, status: tanker.outOfService ? "out of service" : trip ? "assigned" : "available" }
+    const destination = trip && requests.find(({ id }) => id === trip.requestId)?.site.name
+    const position = tanker.outOfService ? "North maintenance yard"
+      : trip && destination ? trip.state === "en route" ? `En route to ${destination}` : `At ${destination}`
+      : stagingPoints[tanker.id] ?? "Central depot"
+    const status = tanker.outOfService ? "out of service" : trip ? "assigned" : "available"
+    const eta = status === "available" && tanker.travelMinutes !== null
+      ? scenario.now + tanker.travelMinutes * minute
+      : trip?.state === "en route" ? trip.eta : null
+    return { ...tanker, trip, status, position, eta }
   })
 
   const openIncidents = scenario.incidents

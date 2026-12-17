@@ -3,15 +3,17 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { Button } from "@/components/arc/button/button"
 import { Dialog, DialogContent } from "@/components/arc/dialog/dialog"
 import { DropdownMenu } from "@/components/arc/dropdown-menu/dropdown-menu"
+import { Assignment } from "@/components/assignment"
 import { OperationsRecords } from "@/components/operations-records"
 import { Overview, type OpenRequest } from "@/components/overview"
 import { RequestDetails } from "@/components/request-details"
 import { RequestForm } from "@/components/request-form"
 import { Requests } from "@/components/requests"
-import { advanceClock, correctRequest, createRequest, type RequestResult } from "@/domain/commands"
-import { createDemoScenario, minute, nextArrivalTime, selectOperations, type Scenario } from "@/domain/scenario"
+import { confirmDispatch, type DispatchReview } from "@/domain/dispatch"
+import { advanceClock, advanceToTrip, correctRequest, createRequest } from "@/domain/commands"
+import { createDemoScenario, minute, selectOperations, type Scenario } from "@/domain/scenario"
 import type { ScenarioStore } from "@/domain/store"
-import { clock, date } from "@/lib/format"
+import { clock, date, litres } from "@/lib/format"
 
 const pages = [
   { id: "overview", label: "Overview", Icon: LayoutGrid },
@@ -34,7 +36,11 @@ export function App({ store }: { store: ScenarioStore }) {
   const hash = useSyncExternalStore(subscribeToRoute, routeSnapshot)
   const [pageId, search] = hash.slice(1).split("?", 2)
   const page = pages.find(({ id }) => id === pageId) ?? pages[0]
-  const filter = new URLSearchParams(search).get("status")
+  const params = new URLSearchParams(search)
+  const filter = params.get("status")
+
+  const selectedTrip = page.id === "deliveries" ? scenario.trips.find(({ id }) => id === params.get("trip")) : undefined
+  const fleetRequest = page.id === "fleet" && view.requests.find(({ id }) => id === params.get("request"))
 
   const [modal, setModal] = useState<"add" | "reset" | null>(null)
   const [selection, setSelection] = useState<{ id: string; route: string }>()
@@ -47,9 +53,12 @@ export function App({ store }: { store: ScenarioStore }) {
 
   useEffect(() => {
     if (previousHash.current !== hash) {
+      const previousTrip = new URLSearchParams(previousHash.current.split("?")[1]).get("trip")
       previousHash.current = hash
       setSelection(undefined)
-      document.getElementById("page-title")?.focus()
+      const target = document.getElementById("delivery-title") ?? document.getElementById(`trip-${previousTrip}`)
+      const heading = target ?? document.getElementById("page-title")
+      heading?.focus()
     }
   }, [hash])
 
@@ -72,22 +81,32 @@ export function App({ store }: { store: ScenarioStore }) {
     target?.focus()
   }
 
-  function runRequest(command: (current: Scenario) => RequestResult) {
+  function runCommand<T extends { ok: true; scenario: Scenario } | { ok: false }>(command: (current: Scenario) => T) {
     return store.update((current) => {
       const value = command(current)
       return { scenario: value.ok ? value.scenario : current, value }
     })
   }
 
-  async function advanceTime(target: "five minutes" | "next ETA") {
-    const result = await store.update((current) => {
-      const value = advanceClock(current, target === "five minutes" ? current.now + 5 * minute : target)
-      return { scenario: value.ok ? value.scenario : current, value }
-    })
-    announce(result.ok ? `Simulation clock advanced to ${clock(result.scenario.now)}.` : result.message)
-  }
+  const assign = (review: DispatchReview) => runCommand((current) => confirmDispatch(current, review))
 
-  const hasNextEta = nextArrivalTime(scenario.trips) !== undefined
+  const selectedEta = selectedTrip?.state === "en route" ? selectedTrip.eta : null
+  const etaLabel = selectedTrip && selectedEta !== null
+    ? `Advance to selected ETA (${selectedTrip.id} · ${clock(selectedEta)})`
+    : selectedTrip ? `Advance to selected ETA (${selectedTrip.id} has no upcoming arrival)`
+    : "Advance to selected ETA (select an en-route trip in Deliveries)"
+
+  async function advanceTime(target: "five minutes" | "selected ETA") {
+    const result = await runCommand((current) => {
+      if (target === "five minutes") return advanceClock(current, current.now + 5 * minute)
+      if (!selectedTrip || selectedEta === null) return { ok: false, message: "Select an en-route trip in Deliveries." } as const
+      return advanceToTrip(current, selectedTrip.id, selectedEta)
+    })
+    if (!result.ok) return announce(result.message)
+    const arrivals = result.scenario.trips.filter((trip) => trip.arrivedAt !== undefined && trip.arrivedAt > scenario.now)
+    const notice = arrivals.length ? ` ${arrivals.map(({ id }) => id).join(", ")} arrived. Awaiting receipt.` : ""
+    announce(`Simulation clock advanced to ${clock(result.scenario.now)}.${notice}`)
+  }
 
   async function reset() {
     if (resetting.current) return
@@ -145,10 +164,10 @@ export function App({ store }: { store: ScenarioStore }) {
             <DropdownMenu label="Demo controls" icon={<FlaskConical size={16} />} triggerRef={demoButton} items={[
               { label: "Advance 5 minutes", icon: <Timer size={17} />, onSelect: () => { void advanceTime("five minutes") } },
               {
-                label: hasNextEta ? "Advance to next ETA" : "Advance to next ETA (no en-route trips)",
+                label: etaLabel,
                 icon: <Clock3 size={17} />,
-                disabled: !hasNextEta,
-                onSelect: () => { void advanceTime("next ETA") },
+                disabled: selectedEta === null,
+                onSelect: () => { void advanceTime("selected ETA") },
               },
               {
                 label: "Reset demo",
@@ -167,18 +186,27 @@ export function App({ store }: { store: ScenarioStore }) {
           {page.id === "requests" && <Requests key={hash} requests={view.requests}
             initialStatus={filter === "queued" || filter === "outstanding" ? filter : undefined}
             onOpenRequest={openRequest} onAdd={(origin) => { trigger.current = origin; setModal("add") }} />}
-          {(page.id === "fleet" || page.id === "deliveries" || page.id === "incidents") &&
-            <OperationsRecords page={page.id} filter={filter} view={view} scenario={scenario} onOpenRequest={openRequest} />}
+          {fleetRequest ? <>
+            <div className="page-heading"><h1 id="page-title" tabIndex={-1}>Fleet</h1><a className="text-link" href="#fleet">Browse fleet</a></div>
+            <section className="records-panel fleet-assignment">
+              <div className="section-heading">
+                <h2>{fleetRequest.id} · {fleetRequest.site.name}</h2>
+                <strong>{litres(fleetRequest.outstanding)} remaining</strong>
+              </div>
+              <Assignment key={fleetRequest.id} request={fleetRequest} view={view} onConfirm={assign} inFleet />
+            </section>
+          </> : (page.id === "fleet" || page.id === "deliveries" || page.id === "incidents") &&
+            <OperationsRecords selectedTrip={selectedTrip} page={page.id} selectedTanker={params.get("tanker")} filter={filter} view={view} scenario={scenario} onOpenRequest={openRequest} />}
         </main>
       </div>
 
-      {request && <RequestDetails key={request.id} request={request} onClose={() => setSelection(undefined)}
-        onReturnFocus={returnFocus} onCorrect={(input) => runRequest((current) => correctRequest(current, request.id, input))} />}
+      {request && <RequestDetails activeOnly={filter === "active"} view={view} onConfirm={assign} key={request.id} request={request} onClose={() => setSelection(undefined)}
+        onReturnFocus={() => { if (routeSnapshot() === hash) returnFocus() }} onCorrect={(input) => runCommand((current) => correctRequest(current, request.id, input))} />}
 
       <Dialog open={modal === "add"} onOpenChange={(open) => { if (!open) setModal(null) }}>
         <DialogContent title="Add water request" description="Choose a fictional site, its volume and priority." onCloseAutoFocus={restoreModalFocus}>
           <RequestForm onSave={async (input) => {
-            const result = await runRequest((current) => createRequest(current, input))
+            const result = await runCommand((current) => createRequest(current, input))
             if (!result.ok) return result.errors
             setModal(null)
             announce(result.message)
