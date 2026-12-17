@@ -1,0 +1,183 @@
+export type Priority = "critical" | "standard"
+export type RequestStatus = "queued" | "en route" | "blocked" | "awaiting receipt" | "fulfilled"
+export type TripStatus = Exclude<RequestStatus, "queued" | "fulfilled"> | "completed"
+
+export const sites = [
+  { id: "cedar", name: "Cedar Flats", district: "Petaling" },
+  { id: "bay", name: "Bay Clinic", district: "Klang" },
+  { id: "lake", name: "Lake Hall", district: "Petaling" },
+  { id: "hill", name: "Hill Court", district: "Klang" },
+] as const
+
+export type Site = (typeof sites)[number]
+export type SiteId = Site["id"]
+
+export interface RequestEvent {
+  at: number
+  description: string
+}
+
+export interface WaterRequest {
+  id: string
+  siteId: SiteId
+  createdAt: number
+  requestedLitres: number
+  priority: Priority
+  history: readonly RequestEvent[]
+}
+
+export interface Tanker {
+  id: string
+  capacity: number
+  travelMinutes: number | null
+  outOfService: boolean
+}
+
+export interface Trip {
+  id: string
+  requestId: string
+  tankerId: string
+  plannedLitres: number
+  state: TripStatus
+  eta: number | null
+}
+
+export interface Incident {
+  id: string
+  tripId: string
+  failedTankerId: string
+  reason: string
+  openedAt: number
+  resolvedAt: number | null
+}
+
+export interface Receipt {
+  tripId: string
+  litres: number
+  confirmedAt: number
+}
+
+export interface Scenario {
+  now: number
+  requests: readonly WaterRequest[]
+  tankers: readonly Tanker[]
+  trips: readonly Trip[]
+  incidents: readonly Incident[]
+  receipts: readonly Receipt[]
+}
+
+export const minute = 60_000
+const onDemoDay = (time: string) => Date.parse(`2026-12-17T${time}:00+08:00`)
+
+export function createDemoScenario(): Scenario {
+  function request(id: string, siteId: SiteId, time: string, requestedLitres: number, priority: Priority = "standard"): WaterRequest {
+    const createdAt = onDemoDay(time)
+    return {
+      id, siteId, createdAt, requestedLitres, priority,
+      history: [{ at: createdAt, description: "Request received." }],
+    }
+  }
+
+  const inTransit = request("R-104", "hill", "08:00", 3000)
+  return {
+    now: onDemoDay("09:00"),
+    requests: [
+      request("R-101", "cedar", "06:00", 5000),
+      request("R-102", "bay", "08:30", 4000, "critical"),
+      request("R-103", "lake", "07:45", 10000),
+      {
+        ...inTransit,
+        history: [...inTransit.history, { at: onDemoDay("08:55"), description: "T-04 dispatched on trip D-100." }],
+      },
+    ],
+    tankers: [
+      { id: "T-01", capacity: 5000, travelMinutes: 20, outOfService: false },
+      { id: "T-02", capacity: 3000, travelMinutes: 15, outOfService: false },
+      { id: "T-03", capacity: 8000, travelMinutes: 30, outOfService: false },
+      { id: "T-04", capacity: 5000, travelMinutes: 20, outOfService: false },
+      { id: "T-05", capacity: 10000, travelMinutes: null, outOfService: true },
+    ],
+    trips: [{ id: "D-100", requestId: "R-104", tankerId: "T-04", plannedLitres: 3000, state: "en route", eta: onDemoDay("09:15") }],
+    incidents: [],
+    receipts: [],
+  }
+}
+
+export interface RequestRecord extends WaterRequest {
+  site: Site
+  outstanding: number
+  status: RequestStatus
+  ageMinutes: number
+  priorityRank: number | null
+  hasDispatched: boolean
+}
+
+export type FleetStatus = "available" | "assigned" | "out of service"
+export interface TankerRecord extends Tanker {
+  status: FleetStatus
+  trip: Trip | undefined
+}
+
+export function oldestFirst(a: WaterRequest, b: WaterRequest) {
+  return a.createdAt - b.createdAt || a.id.localeCompare(b.id, "en", { numeric: true })
+}
+
+export function selectOperations(scenario: Scenario) {
+  const activeTrips = scenario.trips.filter(({ state }) => state !== "completed")
+  const deliveredByRequest = new Map<string, number>()
+  for (const receipt of scenario.receipts) {
+    const trip = scenario.trips.find(({ id }) => id === receipt.tripId)
+    if (trip) {
+      deliveredByRequest.set(trip.requestId, (deliveredByRequest.get(trip.requestId) ?? 0) + receipt.litres)
+    }
+  }
+
+  const records = scenario.requests.map((request): Omit<RequestRecord, "priorityRank"> => {
+    const site = sites.find(({ id }) => id === request.siteId)
+    if (!site) throw new Error(`Unknown site ${request.siteId} for ${request.id}.`)
+
+    const visit = activeTrips.find(({ requestId }) => requestId === request.id)
+    const outstanding = request.requestedLitres - (deliveredByRequest.get(request.id) ?? 0)
+    return {
+      ...request,
+      site,
+      outstanding,
+      status: visit && visit.state !== "completed" ? visit.state : outstanding > 0 ? "queued" : "fulfilled",
+      ageMinutes: Math.floor((scenario.now - request.createdAt) / minute),
+      hasDispatched: scenario.trips.some(({ requestId }) => requestId === request.id),
+    }
+  })
+
+  const queue = records.filter(({ status }) => status === "queued").sort((a, b) => {
+    if (a.priority === b.priority) return oldestFirst(a, b)
+    return a.priority === "critical" ? -1 : 1
+  })
+  const ranks = new Map(queue.map(({ id }, index) => [id, index + 1]))
+  const requests: RequestRecord[] = records.map((request) => ({
+    ...request, priorityRank: ranks.get(request.id) ?? null,
+  }))
+  const tankers = scenario.tankers.map((tanker): TankerRecord => {
+    const trip = activeTrips.find(({ tankerId }) => tankerId === tanker.id)
+    return { ...tanker, trip, status: tanker.outOfService ? "out of service" : trip ? "assigned" : "available" }
+  })
+
+  const openIncidents = scenario.incidents
+    .filter(({ resolvedAt }) => resolvedAt === null)
+    .sort((a, b) => a.openedAt - b.openedAt || a.id.localeCompare(b.id))
+
+  return {
+    requests,
+    tankers,
+    activeTrips,
+    openIncidents,
+    oldest: requests.filter(({ status }) => status === "queued").sort(oldestFirst)[0],
+    summary: {
+      queued: queue.length,
+      active: activeTrips.length,
+      available: tankers.filter(({ status }) => status === "available").length,
+      outstanding: requests.reduce((total, request) => total + Math.max(0, request.outstanding), 0),
+    },
+  }
+}
+
+export type Operations = ReturnType<typeof selectOperations>

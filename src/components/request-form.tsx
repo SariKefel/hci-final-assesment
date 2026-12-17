@@ -1,0 +1,75 @@
+import { useEffect, useRef, useState, type FormEvent } from "react"
+import type { NewRequestInput, RequestErrors } from "@/domain/commands"
+import { sites, type RequestRecord } from "@/domain/scenario"
+import { Button } from "./arc/button/button"
+
+export type SaveDemand = (input: NewRequestInput) => RequestErrors | undefined
+
+export function RequestForm({ request, onSave, onCancel }: {
+  request?: RequestRecord
+  onSave: SaveDemand
+  onCancel: () => void
+}) {
+  const [errors, setErrors] = useState<RequestErrors>({})
+  const formRef = useRef<HTMLFormElement>(null)
+  const saved = useRef(false)
+
+  useEffect(() => {
+    const first = ["siteId", "litres", "priority"].find((name) => errors[name as keyof RequestErrors])
+    if (first) (formRef.current?.elements.namedItem(first) as HTMLElement | null)?.focus()
+  }, [errors])
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (saved.current) return
+
+    const values = new FormData(event.currentTarget)
+    const errors = onSave({
+      siteId: String(values.get("siteId") ?? ""),
+      litres: String(values.get("litres") ?? ""),
+      priority: String(values.get("priority") ?? ""),
+    })
+    if (errors) setErrors(errors)
+    else saved.current = true
+  }
+
+  function fieldError(name: keyof RequestErrors) {
+    return errors[name] && <p className="field-error" id={`demand-${name}-error`} role="alert">{errors[name]}</p>
+  }
+
+  const errorProps = (name: keyof RequestErrors, hint?: string) => ({
+    "aria-invalid": errors[name] ? true : undefined,
+    "aria-describedby": [hint, errors[name] && `demand-${name}-error`].filter(Boolean).join(" ") || undefined,
+  })
+
+  return (
+    <form ref={formRef} className="demand-form" onSubmit={submit} noValidate>
+      <div className="form-field">
+        <label htmlFor="demand-site">Delivery site</label>
+        <select name="siteId" id="demand-site" defaultValue={request?.siteId ?? ""} required {...errorProps("siteId")}>
+          <option value="">Choose a site</option>
+          {sites.map((site) => <option key={site.id} value={site.id}>{site.name} · {site.district}</option>)}
+        </select>
+        {fieldError("siteId")}
+      </div>
+      <div className="form-field">
+        <label htmlFor="demand-litres">Requested litres</label>
+        <input id="demand-litres" name="litres" inputMode="numeric" defaultValue={request?.requestedLitres} required {...errorProps("litres", "demand-litres-hint")} />
+        <p className="subtle" id="demand-litres-hint">Enter 1 to 10,000 whole litres.</p>
+        {fieldError("litres")}
+      </div>
+      {!request && <div className="form-field">
+        <label htmlFor="demand-priority">Priority</label>
+        <select name="priority" id="demand-priority" defaultValue="" required {...errorProps("priority")}>
+          <option value="">Choose a priority</option><option value="standard">Standard</option><option value="critical">Critical</option>
+        </select>
+        {fieldError("priority")}
+      </div>}
+      {fieldError("form")}
+      <div className="dialog-actions">
+        <Button type="button" variant="secondary" onClick={onCancel}>Cancel</Button>
+        <Button type="submit" className="app-button">{request ? "Save correction" : "Save request"}</Button>
+      </div>
+    </form>
+  )
+}
