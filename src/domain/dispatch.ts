@@ -34,8 +34,7 @@ export interface DispatchReview {
   plannedLitres: number
   tankerId: string
   eta: number
-  bypassedId?: string
-  reason?: string
+  override?: { bypassedId: string; reason: (typeof overrideReasons)[number] }
 }
 
 export type DispatchResult =
@@ -55,15 +54,15 @@ export function confirmDispatch(scenario: Scenario, review: DispatchReview): Dis
   }
   const { tanker } = option
   if (review.destination !== request.site.name || review.plannedLitres !== request.outstanding ||
-      review.eta !== tanker.eta || review.bypassedId !== bypassed?.id) {
+      review.eta !== tanker.eta || review.override?.bypassedId !== bypassed?.id) {
     return { ok: false, message: "The dispatch details changed. Review the updated assignment before confirming." }
   }
-  if (bypassed && !overrideReasons.some((reason) => reason === review.reason)) {
+  if (bypassed && !overrideReasons.some((reason) => reason === review.override?.reason)) {
     return { ok: false, message: `Choose a reason for bypassing ${bypassed.id}.` }
   }
 
   const id = `D-${Math.max(99, ...scenario.trips.map((trip) => Number(trip.id.slice(2)))) + 1}`
-  const override = bypassed ? ` Bypassed ${bypassed.id} (${review.reason}).` : ""
+  const override = bypassed ? ` Bypassed ${bypassed.id} (${review.override?.reason}).` : ""
   const event = {
     at: scenario.now,
     description: `${tanker.id} dispatched to ${request.site.name} on trip ${id}.${override}`,

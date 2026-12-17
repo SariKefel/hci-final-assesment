@@ -12,6 +12,10 @@ export function TripLink({ id }: { id: string }) {
   return <a className="text-link" href={deliveryHref(id)}>{id}</a>
 }
 
+export function TankerLink({ id }: { id: string }) {
+  return <a className="text-link" href={`#fleet?tanker=${id}`}>{id}</a>
+}
+
 export function Delivery({ trip, request, listHref, onOpenRequest }: {
   trip: Trip
   request: RequestRecord
@@ -32,7 +36,7 @@ export function Delivery({ trip, request, listHref, onOpenRequest }: {
           <div><dt>Destination</dt><dd><button className="text-link" onClick={(event) => onOpenRequest(request, event.currentTarget)}>
             {request.site.name} · {request.id}
           </button></dd></div>
-          <div><dt>Tanker</dt><dd><a className="text-link" href={`#fleet?tanker=${trip.tankerId}`}>{trip.tankerId}</a></dd></div>
+          <div><dt>Tanker</dt><dd><TankerLink id={trip.tankerId} /></dd></div>
           <div><dt>Planned volume</dt><dd>{litres(trip.plannedLitres)}</dd></div>
           <div><dt>ETA</dt><dd>{trip.eta === null ? "Unavailable" : clock(trip.eta)}</dd></div>
           {trip.arrivedAt !== undefined && <div><dt>Actual arrival</dt><dd>{clock(trip.arrivedAt)}</dd></div>}

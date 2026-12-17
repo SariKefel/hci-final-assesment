@@ -58,7 +58,8 @@ export function App({ store }: { store: ScenarioStore }) {
       setSelection(undefined)
       const target = document.getElementById("delivery-title") ?? document.getElementById(`trip-${previousTrip}`)
       const heading = target ?? document.getElementById("page-title")
-      heading?.focus()
+      // A closing modal restores focus once the workspace is available again.
+      if (!heading?.closest('[aria-hidden="true"]')) heading?.focus()
     }
   }, [hash])
 
@@ -113,6 +114,7 @@ export function App({ store }: { store: ScenarioStore }) {
     resetting.current = true
     try {
       await store.update(() => ({ scenario: createDemoScenario(), value: undefined }))
+      trigger.current = null
       setSelection(undefined)
       setModal(null)
       // Replace the current location so resetting also clears its record filter.
@@ -201,7 +203,10 @@ export function App({ store }: { store: ScenarioStore }) {
       </div>
 
       {request && <RequestDetails activeOnly={filter === "active"} view={view} onConfirm={assign} key={request.id} request={request} onClose={() => setSelection(undefined)}
-        onReturnFocus={() => { if (routeSnapshot() === hash) returnFocus() }} onCorrect={(input) => runCommand((current) => correctRequest(current, request.id, input))} />}
+        onReturnFocus={() => {
+          if (routeSnapshot() === hash) returnFocus()
+          else (document.getElementById("delivery-title") ?? document.getElementById("page-title"))?.focus()
+        }} onCorrect={(input) => runCommand((current) => correctRequest(current, request.id, input))} />}
 
       <Dialog open={modal === "add"} onOpenChange={(open) => { if (!open) setModal(null) }}>
         <DialogContent title="Add water request" description="Choose a fictional site, its volume and priority." onCloseAutoFocus={restoreModalFocus}>

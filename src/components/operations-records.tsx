@@ -1,6 +1,6 @@
 import type { Operations, Scenario, Trip } from "@/domain/scenario"
 import { clock, litres, timestamp } from "@/lib/format"
-import { Delivery, deliveryHref } from "./delivery"
+import { Delivery, deliveryHref, TankerLink } from "./delivery"
 import { Fleet } from "./fleet"
 import type { OpenRequest } from "./overview"
 import { Badge, EmptyRecords, TableRegion } from "./record-ui"
@@ -53,7 +53,7 @@ export function OperationsRecords({ page, filter, selectedTrip, selectedTanker, 
                   <td>{request ? <button className="site-button" type="button" onClick={(event) => onOpenRequest(request, event.currentTarget)}>
                     <span className="row-name">{request.site.name}</span><span className="row-id">{request.id}</span>
                   </button> : trip.requestId}</td>
-                  <td><a className="text-link" href={`#fleet?tanker=${trip.tankerId}`}>{trip.tankerId}</a></td><td><Badge state={trip.state} /></td><td className="numeric">{litres(trip.plannedLitres)}</td>
+                  <td><TankerLink id={trip.tankerId} /></td><td><Badge state={trip.state} /></td><td className="numeric">{litres(trip.plannedLitres)}</td>
                   <td className="numeric">{trip.eta !== null ? clock(trip.eta) : "-"}</td>
                 </tr>
               })}</tbody>
