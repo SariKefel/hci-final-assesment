@@ -323,7 +323,7 @@ Review the ten Nielsen heuristics, rank problems by impact, revise the most cons
 
 ### Open items
 
-Record the deployed prototype URL.
+Deployed prototype URL: `https://aquadispatch.sarikefel.workers.dev` (signed-out public Cloudflare Workers static deployment).
 Validate the priority rules with users and document participants’ experience with logistics.
 The brief permits other tools for interactive prototypes and leaves coded websites implicit.
 

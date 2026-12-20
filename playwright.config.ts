@@ -1,6 +1,7 @@
 import { defineConfig } from "@playwright/test"
 
-const baseURL = "http://127.0.0.1:4173"
+const externalURL = process.env.AQUADISPATCH_BASE_URL
+const baseURL = externalURL || "http://127.0.0.1:4173"
 
 export default defineConfig({
   testDir: "test",
@@ -10,8 +11,12 @@ export default defineConfig({
     channel: process.env.AQUADISPATCH_BROWSER_CHANNEL,
     reducedMotion: "reduce",
   },
-  webServer: {
-    command: "bun run preview --host 127.0.0.1 --port 4173 --strictPort",
-    url: baseURL,
-  },
+  ...(externalURL
+    ? {}
+    : {
+        webServer: {
+          command: "bun run preview --host 127.0.0.1 --port 4173 --strictPort",
+          url: baseURL,
+        },
+      }),
 })

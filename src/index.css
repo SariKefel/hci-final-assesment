@@ -201,6 +201,10 @@ button {
   border-radius: 0.55rem;
 }
 
+.app-rail [data-slot="nav-rail-group-label"] > span:first-child {
+  color: var(--muted-foreground);
+}
+
 .brand-copy {
   display: grid;
   line-height: 1.15;
