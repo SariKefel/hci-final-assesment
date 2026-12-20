@@ -18,6 +18,7 @@
   },
   "registries": {
     "@uiarc": "https://uiarc.dev/r/{name}.json",
-    "@panelui": "https://panelui.dev/r/web/{name}.json"
+    "@panelui": "https://panelui.dev/r/web/{name}.json",
+    "@diceui": "https://diceui.com/r/{style}/{name}.json"
   }
 }

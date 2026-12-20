@@ -5,7 +5,7 @@ import { selectOperations, type Incident, type Scenario, type ScenarioEvent, typ
 export const breakdownReason = "Tanker breakdown"
 
 export function breakdownRestriction(trip: Trip | undefined, incidents: readonly Incident[]) {
-  if (!trip) return "select an en-route trip in Deliveries"
+  if (!trip) return "select an en-route trip in Deliveries or Operations map"
   if (trip.state === "blocked") return `${trip.id} is already blocked`
   if (trip.state !== "en route") return `${trip.id} is no longer en route`
   if (incidents.some(({ tripId }) => tripId === trip.id)) return `${trip.id} already had a breakdown`

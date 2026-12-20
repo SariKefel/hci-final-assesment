@@ -1,92 +1,185 @@
-import { Clock3, LockKeyhole, Pencil, Pin } from "lucide-react"
+import { CheckCircle2, Clock3, LockKeyhole, Pencil } from "lucide-react"
 import { useRef, useState } from "react"
+import { Button } from "@/components/arc/button/button"
+import { Drawer, DrawerContent, useDrawerItem } from "@/components/arc/drawer/drawer"
 import { dispatchLock, type DemandInput, type RequestResult } from "@/domain/commands"
+import type { RequestRecord } from "@/domain/scenario"
 import { age, litres, timestamp } from "@/lib/format"
 import { Assignment, type AssignmentProps } from "./assignment"
-import { Button } from "./arc/button/button"
 import { Badge } from "./record-ui"
 import { RequestForm } from "./request-form"
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from "./ui/sheet"
 
-export function RequestDetails({ request, view, onConfirm, activeOnly, onClose, onReturnFocus, onCorrect }: AssignmentProps & {
+export function RequestDetails({
+  request,
+  view,
+  onConfirm,
+  activeOnly,
+  onClose,
+  onReturnFocus,
+  onCorrect,
+}: Omit<AssignmentProps, "request"> & {
+  request?: RequestRecord
   onClose: () => void
   onReturnFocus: () => void
-  onCorrect: (input: DemandInput) => Promise<RequestResult>
+  onCorrect: (requestId: string, input: DemandInput) => Promise<RequestResult>
 }) {
+  const shown = useDrawerItem(request)
   const [editing, setEditing] = useState(false)
   const [saved, setSaved] = useState<string>()
+  const [lastId, setLastId] = useState<string | undefined>(request?.id)
   const returningToTrip = useRef(false)
   const editButton = useRef<HTMLButtonElement>(null)
-  const title = useRef<HTMLHeadingElement>(null)
+  const bodyTop = useRef<HTMLDivElement>(null)
+
+  if (request?.id !== lastId) {
+    setLastId(request?.id)
+    setEditing(false)
+    setSaved(undefined)
+  }
 
   function closeEditor() {
     setEditing(false)
-    requestAnimationFrame(() => (editButton.current ?? title.current)?.focus())
+    requestAnimationFrame(() => (editButton.current ?? bodyTop.current)?.focus())
   }
 
   return (
-    <Sheet open onOpenChange={(open) => { if (!open) onClose() }}>
-      <SheetContent
-        onOpenAutoFocus={(event) => { event.preventDefault(); title.current?.focus() }}
-        onCloseAutoFocus={(event) => {
-          event.preventDefault()
-          if (returningToTrip.current) document.getElementById("delivery-title")?.focus()
-          else onReturnFocus()
-        }}
-        onEscapeKeyDown={(event) => { if (editing) { event.preventDefault(); closeEditor() } }}
-      >
-        <div className="sheet-heading">
-          <p className="request-code">{request.id}</p>
-          <SheetTitle ref={title} tabIndex={-1}>{request.site.name}</SheetTitle>
-          <SheetDescription><Pin aria-hidden="true" size={15} /> {request.site.district} · {litres(request.outstanding)} remaining</SheetDescription>
-          <div className="sheet-badges"><Badge state={request.status} /><Badge state={request.priority} /></div>
-        </div>
-        <div className="sheet-body">
-          <div role="status" aria-live="polite" aria-atomic="true" className="correction-status">{saved && <p className="inline-success">{saved}</p>}</div>
-          {editing ? <section aria-labelledby="correction-title">
-            <h3 id="correction-title">Correct demand</h3>
-            <p className="subtle form-intro">Change the delivery site or volume. The original request time stays the same.</p>
-            <RequestForm request={request} onCancel={closeEditor} onSave={async (input) => {
-              const result = await onCorrect(input)
-              if (!result.ok) return result.errors
-              setSaved(result.message)
+    <Drawer
+      open={Boolean(request)}
+      onOpenChange={(open) => {
+        if (!open) {
+          setEditing(false)
+          setSaved(undefined)
+          onClose()
+        }
+      }}
+    >
+      {shown && (
+        <DrawerContent
+          side="right"
+          className="request-drawer"
+          title={shown.site.name}
+          description={`${shown.id} · ${shown.site.district} · ${litres(shown.outstanding)} remaining`}
+          onOpenAutoFocus={(event) => {
+            event.preventDefault()
+            bodyTop.current?.focus()
+          }}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault()
+            if (returningToTrip.current) {
+              returningToTrip.current = false
+              document.getElementById("delivery-title")?.focus()
+            } else {
+              onReturnFocus()
+            }
+          }}
+          onEscapeKeyDown={(event) => {
+            if (editing) {
+              event.preventDefault()
               closeEditor()
-            }} />
-          </section> : <>
-            <dl className="detail-grid">
-              <div><dt>Requested</dt><dd>{litres(request.requestedLitres)}</dd></div>
-              <div><dt>Outstanding</dt><dd>{litres(request.outstanding)}</dd></div>
-              <div><dt>Received</dt><dd>{timestamp(request.createdAt)}</dd></div>
-              <div><dt>Age</dt><dd>{age(request.ageMinutes)}</dd></div>
-            </dl>
-            {request.priorityRank !== null && (
-              <section className="detail-note" aria-labelledby="rank-title">
-                <Clock3 size={19} aria-hidden="true" />
-                <div><h3 id="rank-title">Queue rank {request.priorityRank}</h3>
-                  <p>{request.priority === "critical" ? "Critical sites come before standard requests." : "Standard requests follow critical sites."} Within each priority, earlier receipt time comes first, followed by lowest request ID.</p>
-                </div>
+            }
+          }}
+        >
+          <div ref={bodyTop} tabIndex={-1} className="sheet-body">
+            <div className="sheet-badges">
+              <span className="request-code">{shown.id}</span>
+              <Badge state={shown.status} />
+              <Badge state={shown.priority} />
+            </div>
+
+            <div role="status" aria-live="polite" aria-atomic="true" className="correction-status">
+              {saved && (
+                <p className="inline-success flex items-center gap-2">
+                  <CheckCircle2 size={16} aria-hidden="true" />
+                  {saved}
+                </p>
+              )}
+            </div>
+
+            {editing ? (
+              <section aria-labelledby="correction-title">
+                <h3 id="correction-title">Correct demand</h3>
+                <p className="subtle form-intro">Change the delivery site or volume. The original request time stays the same.</p>
+                <RequestForm
+                  request={shown}
+                  onCancel={closeEditor}
+                  onSave={async (input) => {
+                    const result = await onCorrect(shown.id, input)
+                    if (!result.ok) return result.errors
+                    setSaved(result.message)
+                    closeEditor()
+                  }}
+                />
               </section>
+            ) : (
+              <>
+                <dl className="detail-grid">
+                  <div><dt>Requested</dt><dd>{litres(shown.requestedLitres)}</dd></div>
+                  <div><dt>Outstanding</dt><dd>{litres(shown.outstanding)}</dd></div>
+                  <div><dt>Received</dt><dd>{timestamp(shown.createdAt)}</dd></div>
+                  <div><dt>Age</dt><dd>{age(shown.ageMinutes)}</dd></div>
+                </dl>
+
+                {shown.priorityRank !== null && (
+                  <section className="detail-note" aria-labelledby="rank-title">
+                    <Clock3 size={18} aria-hidden="true" />
+                    <div>
+                      <h3 id="rank-title">Queue rank {shown.priorityRank}</h3>
+                      <p>
+                        {shown.priority === "critical"
+                          ? "Critical sites come before standard requests."
+                          : "Standard requests follow critical sites."} Within each priority, earlier receipt time comes first, followed by lowest request ID.
+                      </p>
+                    </div>
+                  </section>
+                )}
+
+                <Assignment
+                  key={shown.id}
+                  request={shown}
+                  view={view}
+                  onConfirm={onConfirm}
+                  activeOnly={activeOnly}
+                  onViewDelivery={() => {
+                    returningToTrip.current = true
+                    onClose()
+                  }}
+                />
+
+                {shown.hasDispatched ? (
+                  <p className="lock-note">
+                    <LockKeyhole size={16} aria-hidden="true" /> {dispatchLock}
+                  </p>
+                ) : (
+                  <Button
+                    ref={editButton}
+                    type="button"
+                    variant="secondary"
+                    onClick={() => {
+                      setSaved(undefined)
+                      setEditing(true)
+                      requestAnimationFrame(() => document.getElementById("demand-site")?.focus())
+                    }}
+                  >
+                    <Pencil size={15} aria-hidden="true" /> Correct demand
+                  </Button>
+                )}
+
+                <section className="history" aria-labelledby="history-title">
+                  <h3 id="history-title">Request history</h3>
+                  <ol>
+                    {[...shown.history].reverse().map((event, index) => (
+                      <li key={index}>
+                        <time dateTime={new Date(event.at).toISOString()}>{timestamp(event.at)}</time>
+                        <p>{event.description}</p>
+                      </li>
+                    ))}
+                  </ol>
+                </section>
+              </>
             )}
-            <Assignment request={request} view={view} onConfirm={onConfirm} activeOnly={activeOnly}
-              onViewDelivery={() => { returningToTrip.current = true; onClose() }} />
-            {request.hasDispatched ? <p className="lock-note"><LockKeyhole size={17} aria-hidden="true" /> {dispatchLock}</p> :
-              <Button ref={editButton} type="button" variant="secondary" onClick={() => {
-                setSaved(undefined)
-                setEditing(true)
-                requestAnimationFrame(() => document.getElementById("demand-site")?.focus())
-              }}><Pencil size={16} aria-hidden="true" /> Correct demand</Button>}
-            <section className="history" aria-labelledby="history-title">
-              <h3 id="history-title">Request history</h3>
-              <ol>
-                {[...request.history].reverse().map((event, index) => <li key={index}>
-                  <time dateTime={new Date(event.at).toISOString()}>{timestamp(event.at)}</time>
-                  <p>{event.description}</p>
-                </li>)}
-              </ol>
-            </section>
-          </>}
-        </div>
-      </SheetContent>
-    </Sheet>
+          </div>
+        </DrawerContent>
+      )}
+    </Drawer>
   )
 }

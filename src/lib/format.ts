@@ -20,3 +20,22 @@ export function age(minutes: number) {
   if (remainder || !hours) parts.push(`${remainder} min`)
   return parts.join(" ")
 }
+
+export function formatDate(
+  input: Date | string | number | undefined,
+  opts: Intl.DateTimeFormatOptions = {},
+) {
+  if (!input) return ""
+
+  try {
+    return new Intl.DateTimeFormat("en-GB", {
+      ...dateOptions,
+      month: opts.month ?? "short",
+      day: opts.day ?? "numeric",
+      year: opts.year ?? "numeric",
+      ...opts,
+    }).format(new Date(input))
+  } catch {
+    return ""
+  }
+}
