@@ -15,10 +15,11 @@ export interface AssignmentProps {
   request: RequestRecord
   activeOnly?: boolean
   onViewDelivery?: () => void
+  onCancelReviewRef?: (cancel: (() => void) | null) => void
   onConfirm: (review: DispatchReview) => Promise<DispatchResult>
 }
 
-export function Assignment({ view, request, onConfirm, activeOnly, onViewDelivery, inFleet = false }: AssignmentProps & { inFleet?: boolean }) {
+export function Assignment({ view, request, onConfirm, activeOnly, onViewDelivery, onCancelReviewRef, inFleet = false }: AssignmentProps & { inFleet?: boolean }) {
   const [tankerId, setTankerId] = useState("")
   const [reason, setReason] = useState("")
   const [review, setReview] = useState<DispatchReview>()
@@ -59,6 +60,11 @@ export function Assignment({ view, request, onConfirm, activeOnly, onViewDeliver
     activeReview.current = null
     setReview(undefined)
   }
+
+  useEffect(() => {
+    onCancelReviewRef?.(review ? cancel : null)
+    return () => onCancelReviewRef?.(null)
+  }, [review, onCancelReviewRef])
 
   async function confirm() {
     if (!review || activeReview.current !== review) return

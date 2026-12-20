@@ -1,4 +1,8 @@
-import { expect, test, type Page } from "@playwright/test"
+import { expect, test, type Locator, type Page } from "@playwright/test"
+
+type Rgba = [number, number, number, number]
+
+const ROUTES = ["/", "/#map", "/#requests", "/#fleet", "/#deliveries", "/#incidents", "/#analytics"] as const
 
 async function demoAction(page: Page, action: string | RegExp) {
   await page.getByRole("button", { name: "Demo controls" }).click()
@@ -11,7 +15,25 @@ async function resetDemo(page: Page) {
   await expect(page.getByRole("heading", { name: "Overview", exact: true })).toBeVisible()
 }
 
-async function checkCheckpoints(
+async function doubleClick(button: Locator) {
+  await button.evaluate((el: HTMLButtonElement) => {
+    el.click()
+    el.click()
+  })
+}
+
+async function dispatchCedar(page: Page, tankerPattern: RegExp, reason = "Longest wait") {
+  await page.getByRole("link", { name: "Water requests", exact: true }).click()
+  await page.getByRole("button", { name: "Cedar Flats R-101", exact: true }).click()
+  const cedar = page.getByRole("dialog", { name: "Cedar Flats" })
+  await cedar.getByRole("radio", { name: tankerPattern }).check()
+  await cedar.getByLabel(/Reason for skipping/).selectOption(reason)
+  await cedar.getByRole("button", { name: "Review assignment" }).click()
+  await page.getByRole("button", { name: "Confirm dispatch" }).click()
+  await cedar.getByRole("link", { name: "View delivery" }).click()
+}
+
+async function assertOverviewTotals(
   page: Page,
   expected: { queued: number; active: number; available: number; outstanding: string },
 ) {
@@ -20,6 +42,14 @@ async function checkCheckpoints(
   await expect(page.getByRole("link", { name: new RegExp(`Active trips ${expected.active}\\b`) })).toBeVisible()
   await expect(page.getByRole("link", { name: new RegExp(`Available tankers ${expected.available}\\b`) })).toBeVisible()
   await expect(page.getByRole("link", { name: new RegExp(`Outstanding water ${expected.outstanding}`) })).toBeVisible()
+}
+
+async function tabUntilFocused(page: Page, target: Locator, maxTabs = 25) {
+  for (let i = 0; i < maxTabs; i++) {
+    if (await target.evaluate((el) => el === document.activeElement)) return
+    await page.keyboard.press("Tab")
+  }
+  await expect(target).toBeFocused()
 }
 
 interface ContrastViolation {
@@ -40,7 +70,7 @@ async function auditNormalTextContrast(page: Page): Promise<ContrastViolation[]>
     canvas.height = 1
     const ctx = canvas.getContext("2d", { willReadFrequently: true })!
 
-    function parseColor(color: string): [number, number, number, number] {
+    function parseColor(color: string): Rgba {
       ctx.clearRect(0, 0, 1, 1)
       ctx.fillStyle = "rgba(0,0,0,0)"
       ctx.fillStyle = color
@@ -49,10 +79,7 @@ async function auditNormalTextContrast(page: Page): Promise<ContrastViolation[]>
       return [r, g, b, a / 255]
     }
 
-    function compositeOver(
-      fg: [number, number, number, number],
-      bg: [number, number, number, number],
-    ): [number, number, number, number] {
+    function compositeOver(fg: Rgba, bg: Rgba): Rgba {
       const alpha = fg[3] + bg[3] * (1 - fg[3])
       if (alpha === 0) return [255, 255, 255, 1]
       return [
@@ -63,7 +90,7 @@ async function auditNormalTextContrast(page: Page): Promise<ContrastViolation[]>
       ]
     }
 
-    function luminance([r, g, b]: [number, number, number, number]): number {
+    function luminance([r, g, b]: Rgba): number {
       const channel = (v: number) => {
         const s = v / 255
         return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4)
@@ -71,28 +98,23 @@ async function auditNormalTextContrast(page: Page): Promise<ContrastViolation[]>
       return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
     }
 
-    function contrastRatio(c1: [number, number, number, number], c2: [number, number, number, number]): number {
+    function contrastRatio(c1: Rgba, c2: Rgba): number {
       const l1 = luminance(c1)
       const l2 = luminance(c2)
-      const lighter = Math.max(l1, l2)
-      const darker = Math.min(l1, l2)
-      return (lighter + 0.05) / (darker + 0.05)
+      return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)
     }
 
-    function getEffectiveBackground(el: Element): [number, number, number, number] {
-      const layers: [number, number, number, number][] = []
+    function getEffectiveBackground(el: Element): Rgba {
+      const layers: Rgba[] = []
       let current: Element | null = el
       while (current) {
         const style = getComputedStyle(current)
         const bg = parseColor(style.backgroundColor)
         const opacity = parseFloat(style.opacity)
-        if (bg[3] > 0) {
-          layers.push([bg[0], bg[1], bg[2], bg[3] * opacity])
-        }
+        if (bg[3] > 0) layers.push([bg[0], bg[1], bg[2], bg[3] * opacity])
         current = current.parentElement
       }
-      // Base canvas is white
-      let result: [number, number, number, number] = [255, 255, 255, 1]
+      let result: Rgba = [255, 255, 255, 1]
       for (let i = layers.length - 1; i >= 0; i--) {
         result = compositeOver(layers[i], result)
       }
@@ -111,15 +133,11 @@ async function auditNormalTextContrast(page: Page): Promise<ContrastViolation[]>
 
     function isVisibleElement(el: Element): boolean {
       const style = getComputedStyle(el)
-      if (style.display === "none" || style.visibility === "hidden" || parseFloat(style.opacity) === 0) {
-        return false
-      }
+      if (style.display === "none" || style.visibility === "hidden" || parseFloat(style.opacity) === 0) return false
       if (el.closest('[aria-hidden="true"]')) return false
       if (el.classList.contains("sr-only") || el.classList.contains("skip-link")) return false
       const rect = el.getBoundingClientRect()
       if (rect.width <= 1 || rect.height <= 1) return false
-      // Skip sr-only patterns (clip-path / 1px box)
-      if (style.position === "absolute" && rect.width <= 1 && rect.height <= 1) return false
       return true
     }
 
@@ -131,26 +149,23 @@ async function auditNormalTextContrast(page: Page): Promise<ContrastViolation[]>
       if (!text) continue
       const el = node.parentElement
       if (!el || !isVisibleElement(el)) continue
-      // Skip MapLibre attribution/canvas internals that are third-party controls
       if (el.closest(".maplibregl-ctrl-attrib")) continue
-      // Skip disabled controls (WCAG 1.4.3 exempts inactive/disabled UI components)
-      const disabledControl = el.closest("button:disabled, input:disabled, select:disabled, [aria-disabled='true'], [data-disabled]")
-      if (disabledControl) continue
+      if (el.closest("button:disabled, input:disabled, select:disabled, [aria-disabled='true'], [data-disabled]")) continue
 
       const style = getComputedStyle(el)
       const fontSize = parseFloat(style.fontSize)
       const fontWeight = parseInt(style.fontWeight, 10) || 400
-      const isLarge = fontSize >= 24 || (fontSize >= 18.66 && fontWeight >= 700)
-      const required = isLarge ? 3.0 : 4.5
+      const required = fontSize >= 24 || (fontSize >= 18.66 && fontWeight >= 700) ? 3.0 : 4.5
 
       const bg = getEffectiveBackground(el)
       const rawFg = parseColor(style.color)
-      const effectiveOpacity = getEffectiveOpacity(el)
-      const fg = compositeOver([rawFg[0], rawFg[1], rawFg[2], rawFg[3] * effectiveOpacity], bg)
+      const fg = compositeOver([rawFg[0], rawFg[1], rawFg[2], rawFg[3] * getEffectiveOpacity(el)], bg)
       const ratio = contrastRatio(fg, bg)
 
       if (ratio < required) {
-        const cls = typeof el.className === "string" && el.className.trim() ? `.${el.className.trim().split(/\s+/).slice(0, 2).join(".")}` : ""
+        const cls = typeof el.className === "string" && el.className.trim()
+          ? `.${el.className.trim().split(/\s+/).slice(0, 2).join(".")}`
+          : ""
         violations.push({
           text: text.slice(0, 50),
           selector: `${el.tagName.toLowerCase()}${cls}`,
@@ -167,77 +182,239 @@ async function auditNormalTextContrast(page: Page): Promise<ContrastViolation[]>
   })
 }
 
-test("all seven connected views and key drawers meet WCAG AA 4.5:1 normal text contrast", async ({ page }) => {
+async function waitForDialogSettled(dialog: Locator) {
+  await expect(dialog).toBeVisible()
+  await expect.poll(() => dialog.evaluate((el) => parseFloat(getComputedStyle(el).opacity))).toBeGreaterThanOrEqual(0.99)
+}
+
+test("all seven connected views, drawers and review dialogs meet WCAG AA 4.5:1 normal text contrast", async ({ page }) => {
   await page.route("**/basemaps.cartocdn.com/**", (route) => route.abort("failed"))
   await page.goto("/")
   await resetDemo(page)
 
-  const routes = ["/", "/#map", "/#requests", "/#fleet", "/#deliveries", "/#incidents", "/#analytics"]
-  const allViolations: { route: string; violations: ContrastViolation[] }[] = []
-
-  for (const route of routes) {
-    await page.goto(route)
-    await expect(page.locator("#page-title")).toBeVisible()
+  const allViolations: { surface: string; violations: ContrastViolation[] }[] = []
+  async function checkSurface(surface: string) {
     const violations = await auditNormalTextContrast(page)
-    if (violations.length) allViolations.push({ route, violations })
+    if (violations.length) allViolations.push({ surface, violations })
   }
 
-  // Also inspect RequestDetails drawer (including R-103 warning notice), TankerDetails, Add Request errors, Incident I-100, and Delivery awaiting receipt
+  for (const route of ROUTES) {
+    await page.goto(route)
+    await expect(page.locator("#page-title")).toBeVisible()
+    await checkSurface(route)
+  }
+
+  // TankerDetails drawer from Operations map
+  await page.goto("/#map")
+  await page.getByRole("complementary", { name: "Map records list" }).getByRole("button", { name: /T-04.*5,000 L/ }).click()
+  await waitForDialogSettled(page.getByRole("dialog", { name: "Tanker T-04" }))
+  await checkSurface("drawer:TankerDetails")
+  await page.keyboard.press("Escape")
+
+  // RequestDetails drawer (R-103 no-capacity warning)
   await page.goto("/#requests")
   await page.getByRole("button", { name: "Lake Hall R-103", exact: true }).click()
-  const r103Dialog = page.getByRole("dialog", { name: "Lake Hall" })
-  await expect(r103Dialog).toBeVisible()
-  await expect.poll(() => r103Dialog.evaluate((el) => parseFloat(getComputedStyle(el).opacity))).toBeGreaterThanOrEqual(0.99)
-  const r103Violations = await auditNormalTextContrast(page)
-  if (r103Violations.length) allViolations.push({ route: "drawer:R-103", violations: r103Violations })
+  await waitForDialogSettled(page.getByRole("dialog", { name: "Lake Hall" }))
+  await checkSurface("drawer:R-103")
   await page.keyboard.press("Escape")
 
   // Add request dialog with inline validation errors
   await page.getByRole("button", { name: "Add request" }).click()
   const addDialog = page.getByRole("dialog", { name: "Add water request" })
-  await expect(addDialog).toBeVisible()
+  await waitForDialogSettled(addDialog)
   await addDialog.getByRole("button", { name: "Save request" }).click()
   await expect(addDialog.getByText("Choose a delivery site.")).toBeVisible()
-  await expect.poll(() => addDialog.evaluate((el) => parseFloat(getComputedStyle(el).opacity))).toBeGreaterThanOrEqual(0.99)
-  const addFormViolations = await auditNormalTextContrast(page)
-  if (addFormViolations.length) allViolations.push({ route: "dialog:add-request-errors", violations: addFormViolations })
+  await checkSurface("dialog:add-request-errors")
   await page.keyboard.press("Escape")
 
-  // Delivery detail awaiting receipt
+  // Review assignment dialog
+  await page.getByRole("button", { name: "Cedar Flats R-101", exact: true }).click()
+  const cedar = page.getByRole("dialog", { name: "Cedar Flats" })
+  await waitForDialogSettled(cedar)
+  await cedar.getByRole("radio", { name: /T-01/ }).check()
+  await cedar.getByLabel(/Reason for skipping/).selectOption("Longest wait")
+  await cedar.getByRole("button", { name: "Review assignment" }).click()
+  await waitForDialogSettled(page.getByRole("dialog", { name: "Review assignment" }))
+  await checkSurface("dialog:review-assignment")
+  await page.keyboard.press("Escape")
+  await expect(page.getByRole("dialog", { name: "Review assignment" })).toHaveCount(0)
+  await page.keyboard.press("Escape")
+  await expect(cedar).toHaveCount(0)
+
+  // Reset confirmation dialog
+  await demoAction(page, "Reset demo")
+  await waitForDialogSettled(page.getByRole("dialog", { name: "Reset the simulation?" }))
+  await checkSurface("dialog:reset")
+  await page.keyboard.press("Escape")
+
+  // Delivery detail awaiting receipt + Review delivery receipt dialog
   await page.goto("/#deliveries?trip=D-100")
   await demoAction(page, /Advance to selected ETA/)
-  await expect(page.getByRole("region", { name: "Delivery D-100" })).toContainText("Awaiting receipt")
-  const receiptViolations = await auditNormalTextContrast(page)
-  if (receiptViolations.length) allViolations.push({ route: "delivery:D-100-awaiting", violations: receiptViolations })
+  const delivery = page.getByRole("region", { name: "Delivery D-100" })
+  await expect(delivery).toContainText("Awaiting receipt")
+  await checkSurface("delivery:D-100-awaiting")
+  await delivery.getByLabel("Delivered litres").fill("2500")
+  await delivery.getByRole("button", { name: "Review receipt" }).click()
+  await waitForDialogSettled(page.getByRole("dialog", { name: "Review delivery receipt" }))
+  await checkSurface("dialog:review-receipt")
+  await page.keyboard.press("Escape")
 
-  // Open incident view after breakdown
+  // Open incident view + Review replacement dialog
   await resetDemo(page)
   await page.goto("/#deliveries?trip=D-100")
   await demoAction(page, /Trigger breakdown/)
   await page.getByRole("region", { name: "Delivery D-100" }).getByRole("link", { name: "Open incident" }).click()
-  await expect(page.getByRole("region", { name: "Incident I-100" })).toBeVisible()
-  const incidentViolations = await auditNormalTextContrast(page)
-  if (incidentViolations.length) allViolations.push({ route: "incident:I-100-open", violations: incidentViolations })
+  const incident = page.getByRole("region", { name: "Incident I-100" })
+  await expect(incident).toBeVisible()
+  await checkSurface("incident:I-100-open")
+  await incident.getByRole("radio", { name: /T-02/ }).check()
+  await incident.getByRole("button", { name: "Review replacement" }).click()
+  await waitForDialogSettled(page.getByRole("dialog", { name: "Review replacement" }))
+  await checkSurface("dialog:review-replacement")
 
   expect(allViolations, JSON.stringify(allViolations, null, 2)).toEqual([])
 })
 
+test("supports logical Tab keyboard order, visible focus, Escape cancel and focus return through dispatch, recovery and receipts", async ({ page }) => {
+  await page.goto("/")
+  await resetDemo(page)
+
+  // Navigate to Water requests via logical Tab order from the top skip-link and open R-101
+  const requestsLink = page.getByRole("link", { name: "Water requests", exact: true })
+  await page.locator(".skip-link").focus()
+  await tabUntilFocused(page, requestsLink)
+  await expect(requestsLink).toHaveCSS("outline-style", "solid")
+  await page.keyboard.press("Enter")
+  await expect(page.getByRole("heading", { name: "Water requests", exact: true })).toBeVisible()
+
+  const cedarRowButton = page.getByRole("button", { name: "Cedar Flats R-101", exact: true })
+  await tabUntilFocused(page, cedarRowButton, 30)
+  await expect(cedarRowButton).toHaveCSS("outline-style", "solid")
+  await page.keyboard.press("Enter")
+
+  // Dispatch flow via Tab traversal: choose T-01, override reason, Review assignment -> Escape cancel creates nothing -> Cancel button creates nothing -> Confirm
+  const drawer = page.getByRole("dialog", { name: "Cedar Flats" })
+  await expect(drawer).toBeVisible()
+  const t01Radio = drawer.getByRole("radio", { name: /T-01/ })
+  await tabUntilFocused(page, t01Radio)
+  await expect(t01Radio).toHaveCSS("outline-style", "solid")
+  await page.keyboard.press("Space")
+  await expect(t01Radio).toBeChecked()
+
+  const overrideSelect = drawer.getByLabel(/Reason for skipping/)
+  await tabUntilFocused(page, overrideSelect)
+  await expect(overrideSelect).toHaveCSS("outline-style", "solid")
+  await overrideSelect.selectOption("Longest wait")
+
+  const reviewDispatchBtn = drawer.getByRole("button", { name: "Review assignment" })
+  await tabUntilFocused(page, reviewDispatchBtn)
+  await expect(reviewDispatchBtn).toHaveCSS("outline-style", "solid")
+  await page.keyboard.press("Enter")
+
+  // FR-07: Escape cancels assignment without creating a trip and restores focus
+  const reviewDispatchDialog = page.getByRole("dialog", { name: "Review assignment" })
+  await expect(reviewDispatchDialog).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(reviewDispatchDialog).toHaveCount(0)
+  await expect(reviewDispatchBtn).toBeFocused()
+  await expect(drawer).toContainText("Queued")
+
+  // FR-07: Clicking Cancel button also creates nothing and restores focus
+  await page.keyboard.press("Enter")
+  await expect(reviewDispatchDialog).toBeVisible()
+  const cancelDispatchBtn = reviewDispatchDialog.getByRole("button", { name: "Cancel" })
+  await tabUntilFocused(page, cancelDispatchBtn)
+  await expect(cancelDispatchBtn).toHaveCSS("outline-style", "solid")
+  await page.keyboard.press("Enter")
+  await expect(reviewDispatchDialog).toHaveCount(0)
+  await expect(reviewDispatchBtn).toBeFocused()
+  await expect(drawer).toContainText("Queued")
+
+  // Confirm dispatch via keyboard
+  await page.keyboard.press("Enter")
+  const confirmDispatchBtn = reviewDispatchDialog.getByRole("button", { name: "Confirm dispatch" })
+  await tabUntilFocused(page, confirmDispatchBtn)
+  await expect(confirmDispatchBtn).toHaveCSS("outline-style", "solid")
+  await page.keyboard.press("Enter")
+  await expect(reviewDispatchDialog).toHaveCount(0)
+  const viewDeliveryLink = drawer.getByRole("link", { name: "View delivery" })
+  await expect(viewDeliveryLink).toBeFocused()
+  await expect(viewDeliveryLink).toHaveCSS("outline-style", "solid")
+  await page.keyboard.press("Enter")
+
+  // Trigger breakdown at 09:05 MYT and recover via Tab traversal
+  await expect(page.getByRole("heading", { name: "Delivery D-101" })).toBeVisible()
+  await demoAction(page, "Advance 5 minutes")
+  await demoAction(page, /Trigger breakdown \(D-101\)/)
+  const openIncidentLink = page.getByRole("region", { name: "Delivery D-101" }).getByRole("link", { name: "Open incident" })
+  await openIncidentLink.click()
+
+  const incident = page.getByRole("region", { name: "Incident I-100" })
+  await expect(incident.getByRole("heading", { name: "Incident I-100" })).toBeFocused()
+  const t03Radio = incident.getByRole("radio", { name: /T-03.*09:35 MYT/ })
+  await tabUntilFocused(page, t03Radio)
+  await expect(t03Radio).toHaveCSS("outline-style", "solid")
+  await page.keyboard.press("Space")
+
+  const reviewReplacementBtn = incident.getByRole("button", { name: "Review replacement" })
+  await tabUntilFocused(page, reviewReplacementBtn)
+  await expect(reviewReplacementBtn).toHaveCSS("outline-style", "solid")
+  await page.keyboard.press("Enter")
+  const reviewReplacementDialog = page.getByRole("dialog", { name: "Review replacement" })
+  await expect(reviewReplacementDialog).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(reviewReplacementDialog).toHaveCount(0)
+  await expect(reviewReplacementBtn).toBeFocused()
+
+  await page.keyboard.press("Enter")
+  const confirmReplacementBtn = reviewReplacementDialog.getByRole("button", { name: "Confirm replacement" })
+  await tabUntilFocused(page, confirmReplacementBtn)
+  await expect(confirmReplacementBtn).toHaveCSS("outline-style", "solid")
+  await page.keyboard.press("Enter")
+  await expect(incident).toContainText("Resolved")
+
+  // Advance to 09:35 MYT and confirm 3,500 L receipt via Tab traversal with visible focus checks
+  await incident.getByRole("link", { name: "D-101", exact: true }).click()
+  await demoAction(page, /Advance to selected ETA \(D-101 · 09:35 MYT\)/)
+  const delivery = page.getByRole("region", { name: "Delivery D-101" })
+  const litresInput = delivery.getByLabel("Delivered litres")
+  await tabUntilFocused(page, litresInput)
+  await page.keyboard.type("3500")
+
+  const reviewReceiptBtn = delivery.getByRole("button", { name: "Review receipt" })
+  await tabUntilFocused(page, reviewReceiptBtn)
+  await expect(reviewReceiptBtn).toHaveCSS("outline-style", "solid")
+  await page.keyboard.press("Enter")
+
+  const reviewReceiptDialog = page.getByRole("dialog", { name: "Review delivery receipt" })
+  await expect(reviewReceiptDialog).toBeVisible()
+  await expect(reviewReceiptDialog.getByRole("button", { name: "Close dialog" })).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(reviewReceiptDialog).toHaveCount(0)
+  await expect(reviewReceiptBtn).toBeFocused()
+
+  await page.keyboard.press("Enter")
+  const confirmReceiptBtn = reviewReceiptDialog.getByRole("button", { name: "Confirm receipt" })
+  await tabUntilFocused(page, confirmReceiptBtn)
+  await expect(confirmReceiptBtn).toHaveCSS("outline-style", "solid")
+  await page.keyboard.press("Enter")
+  await expect(delivery).toContainText("Receipt final · 3,500 L delivered")
+})
+
 test("viewport checks at 1280x720, 1366x768, 1440x900 and 200% zoom reflow with contained table scrolling", async ({ page }) => {
   await page.route("**/basemaps.cartocdn.com/**", (route) => route.abort("failed"))
-  const routes = ["/", "/#map", "/#requests", "/#fleet", "/#deliveries", "/#incidents", "/#analytics"]
 
   for (const size of [
     { width: 1280, height: 720 },
     { width: 1440, height: 900 },
   ]) {
     await page.setViewportSize(size)
-    for (const route of routes) {
+    for (const route of ROUTES) {
       await page.goto(route)
       await expect(page.locator("#page-title")).toBeVisible()
       await expect
         .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
         .toBeLessThanOrEqual(size.width)
-      // Primary topbar actions stay reachable without horizontal scroll
       await expect(page.getByRole("button", { name: "Demo controls" })).toBeInViewport()
     }
     await page.goto("/")
@@ -264,7 +441,7 @@ test("viewport checks at 1280x720, 1366x768, 1440x900 and 200% zoom reflow with 
     { width: 640, height: 360 },
   ]) {
     await page.setViewportSize(zoomed)
-    for (const route of routes) {
+    for (const route of ROUTES) {
       await page.goto(route)
       await expect(page.locator("#page-title")).toBeVisible()
       await expect
@@ -272,7 +449,6 @@ test("viewport checks at 1280x720, 1366x768, 1440x900 and 200% zoom reflow with 
         .toBeLessThanOrEqual(zoomed.width)
     }
 
-    // Verify table regions contain horizontal scrolling instead of expanding the page
     for (const check of [
       { route: "/#requests", region: "Water requests" },
       { route: "/#fleet", region: "Tankers" },
@@ -293,6 +469,28 @@ test("viewport checks at 1280x720, 1366x768, 1440x900 and 200% zoom reflow with 
   }
 })
 
+test("keeps list dispatch usable while map tiles are still loading", async ({ page }) => {
+  // Hold map tile requests in-flight so tiles remain pending throughout dispatch
+  await page.route("**/basemaps.cartocdn.com/**", () => {})
+  await page.goto("/#map")
+  await resetDemo(page)
+  await page.getByRole("link", { name: "Operations map", exact: true }).click()
+
+  const list = page.getByRole("complementary", { name: "Map records list" })
+  await expect(list).toBeVisible()
+  await list.getByRole("button", { name: /Cedar Flats.*R-101/ }).click()
+  const drawer = page.getByRole("dialog", { name: "Cedar Flats" })
+  await drawer.getByRole("radio", { name: /T-01/ }).check()
+  await drawer.getByLabel(/Reason for skipping/).selectOption("Longest wait")
+  await drawer.getByRole("button", { name: "Review assignment" }).click()
+  await page.getByRole("button", { name: "Confirm dispatch" }).click()
+  await expect(page.getByRole("dialog", { name: "Review assignment" })).toHaveCount(0)
+  await expect(drawer.getByText("T-01 assigned to R-101. ETA 09:20 MYT.")).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(drawer).toHaveCount(0)
+  await expect(list.getByRole("button", { name: /Cedar Flats.*R-101.*En route/ })).toBeVisible()
+})
+
 test("measures visible local feedback within 200 ms in at least 19 of 20 trials", async ({ page }) => {
   await page.goto("/")
   await resetDemo(page)
@@ -307,7 +505,6 @@ test("measures visible local feedback within 200 ms in at least 19 of 20 trials"
     durations.push(Math.round((end - start) * 10) / 10)
   }
 
-  // 20 distinct local interactions across the dispatch workspace
   await measure(
     () => page.getByRole("link", { name: "Water requests", exact: true }).click(),
     () => expect(page.getByRole("heading", { name: "Water requests", exact: true })).toBeVisible(),
@@ -426,11 +623,7 @@ test("handles R-103 no eligible tanker, double-click duplicate confirmation guar
   await r101Drawer.getByRole("radio", { name: /T-01/ }).check()
   await r101Drawer.getByLabel(/Reason for skipping/).selectOption("Longest wait")
   await r101Drawer.getByRole("button", { name: "Review assignment" }).click()
-  const confirmDispatch = page.getByRole("button", { name: "Confirm dispatch" })
-  await confirmDispatch.evaluate((btn: HTMLButtonElement) => {
-    btn.click()
-    btn.click()
-  })
+  await doubleClick(page.getByRole("button", { name: "Confirm dispatch" }))
   await expect(page.getByRole("dialog", { name: "Review assignment" })).toHaveCount(0)
   await r101Drawer.getByRole("link", { name: "View delivery" }).click()
   await expect(page.getByRole("row", { name: /D-101/ })).toHaveCount(1)
@@ -443,11 +636,7 @@ test("handles R-103 no eligible tanker, double-click duplicate confirmation guar
   const incident = page.getByRole("region", { name: "Incident I-100" })
   await incident.getByRole("radio", { name: /T-03/ }).check()
   await incident.getByRole("button", { name: "Review replacement" }).click()
-  const confirmReplacement = page.getByRole("dialog", { name: "Review replacement" }).getByRole("button", { name: "Confirm replacement" })
-  await confirmReplacement.evaluate((btn: HTMLButtonElement) => {
-    btn.click()
-    btn.click()
-  })
+  await doubleClick(page.getByRole("dialog", { name: "Review replacement" }).getByRole("button", { name: "Confirm replacement" }))
   await expect(page.getByRole("dialog", { name: "Review replacement" })).toHaveCount(0)
   await expect(incident).toContainText("Resolved")
   await expect(page.getByRole("link", { name: "0 open incidents" })).toBeVisible()
@@ -458,11 +647,7 @@ test("handles R-103 no eligible tanker, double-click duplicate confirmation guar
   const delivery = page.getByRole("region", { name: "Delivery D-101" })
   await delivery.getByLabel("Delivered litres").fill("3500")
   await delivery.getByRole("button", { name: "Review receipt" }).click()
-  const confirmReceiptBtn = page.getByRole("dialog", { name: "Review delivery receipt" }).getByRole("button", { name: "Confirm receipt" })
-  await confirmReceiptBtn.evaluate((btn: HTMLButtonElement) => {
-    btn.click()
-    btn.click()
-  })
+  await doubleClick(page.getByRole("dialog", { name: "Review delivery receipt" }).getByRole("button", { name: "Confirm receipt" }))
   await expect(page.getByRole("dialog", { name: "Review delivery receipt" })).toHaveCount(0)
   await expect(delivery).toContainText("Receipt final · 3,500 L delivered")
   await expect(delivery).toContainText("1,500 L remains queued for R-101")
@@ -475,19 +660,12 @@ test("replays the full PRD walkthrough twice consecutively from reset and verifi
     // Checkpoint 1: Reset at 09:00 MYT
     await resetDemo(page)
     await expect(page.getByLabel("Simulation date and time")).toContainText("09:00 MYT")
-    await checkCheckpoints(page, { queued: 3, active: 1, available: 3, outstanding: "22,000 L" })
+    await assertOverviewTotals(page, { queued: 3, active: 1, available: 3, outstanding: "22,000 L" })
 
     // Checkpoint 2: Assign T-01 to R-101 using "Longest wait", ETA 09:20
-    await page.getByRole("link", { name: "Water requests", exact: true }).click()
-    await page.getByRole("button", { name: "Cedar Flats R-101", exact: true }).click()
-    const cedar = page.getByRole("dialog", { name: "Cedar Flats" })
-    await cedar.getByRole("radio", { name: /T-01/ }).check()
-    await cedar.getByLabel(/Reason for skipping/).selectOption("Longest wait")
-    await cedar.getByRole("button", { name: "Review assignment" }).click()
-    await page.getByRole("button", { name: "Confirm dispatch" }).click()
-    await cedar.getByRole("link", { name: "View delivery" }).click()
+    await dispatchCedar(page, /T-01/)
     await expect(page.getByRole("region", { name: "Delivery D-101" })).toContainText("09:20 MYT")
-    await checkCheckpoints(page, { queued: 2, active: 2, available: 2, outstanding: "22,000 L" })
+    await assertOverviewTotals(page, { queued: 2, active: 2, available: 2, outstanding: "22,000 L" })
 
     // Checkpoint 3: Advance 5 min to 09:05, break down D-101, replace with T-03, ETA 09:35 (same trip ID D-101)
     await page.getByRole("link", { name: "Deliveries", exact: true }).click()
@@ -504,7 +682,7 @@ test("replays the full PRD walkthrough twice consecutively from reset and verifi
     await page.getByRole("dialog", { name: "Review replacement" }).getByRole("button", { name: "Confirm replacement" }).click()
     await expect(incident).toContainText("Resolved")
     await expect(incident).toContainText("09:35 MYT")
-    await checkCheckpoints(page, { queued: 2, active: 2, available: 1, outstanding: "22,000 L" })
+    await assertOverviewTotals(page, { queued: 2, active: 2, available: 1, outstanding: "22,000 L" })
 
     // Checkpoint 4: Advance to 09:35 MYT, verify D-100 stays active awaiting receipt after 09:15, confirm 3,500 L leaving 1,500 L
     await page.getByRole("link", { name: "Deliveries", exact: true }).click()
@@ -518,17 +696,10 @@ test("replays the full PRD walkthrough twice consecutively from reset and verifi
     await delivery1.getByRole("button", { name: "Review receipt" }).click()
     await page.getByRole("dialog", { name: "Review delivery receipt" }).getByRole("button", { name: "Confirm receipt" }).click()
     await expect(delivery1).toContainText("Completed")
-    await checkCheckpoints(page, { queued: 3, active: 1, available: 2, outstanding: "18,500 L" })
+    await assertOverviewTotals(page, { queued: 3, active: 1, available: 2, outstanding: "18,500 L" })
 
     // Checkpoint 5: Dispatch T-02 with reason, advance to 09:50 MYT, confirm 1,500 L -> R-101 closes, Petaling 10,000 L outstanding / 5,000 L delivered
-    await page.getByRole("link", { name: "Water requests", exact: true }).click()
-    await page.getByRole("button", { name: "Cedar Flats R-101", exact: true }).click()
-    await cedar.getByRole("radio", { name: /T-02/ }).check()
-    await cedar.getByLabel(/Reason for skipping/).selectOption("Longest wait")
-    await cedar.getByRole("button", { name: "Review assignment" }).click()
-    await page.getByRole("button", { name: "Confirm dispatch" }).click()
-    await cedar.getByRole("link", { name: "View delivery" }).click()
-
+    await dispatchCedar(page, /T-02/)
     const delivery2 = page.getByRole("region", { name: "Delivery D-102" })
     await expect(delivery2).toContainText("09:50 MYT")
     await demoAction(page, /Advance to selected ETA \(D-102 · 09:50 MYT\)/)
@@ -538,7 +709,7 @@ test("replays the full PRD walkthrough twice consecutively from reset and verifi
     await page.getByRole("dialog", { name: "Review delivery receipt" }).getByRole("button", { name: "Confirm receipt" }).click()
     await expect(delivery2).toContainText("R-101 is closed as fulfilled")
     await expect(page.getByRole("row", { name: /D-100.*Hill Court.*T-04.*Awaiting receipt/ })).toBeVisible()
-    await checkCheckpoints(page, { queued: 2, active: 1, available: 2, outstanding: "17,000 L" })
+    await assertOverviewTotals(page, { queued: 2, active: 1, available: 2, outstanding: "17,000 L" })
 
     await page.getByRole("link", { name: "Analytics", exact: true }).click()
     const volumeTable = page.getByRole("region", { name: "District volume reconciliation table" })

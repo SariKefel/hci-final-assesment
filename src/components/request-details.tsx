@@ -1,5 +1,5 @@
 import { CheckCircle2, Clock3, LockKeyhole, Pencil } from "lucide-react"
-import { useRef, useState } from "react"
+import { useCallback, useRef, useState } from "react"
 import { Button } from "@/components/arc/button/button"
 import { Drawer, DrawerContent, useDrawerItem } from "@/components/arc/drawer/drawer"
 import { dispatchLock, type DemandInput, type RequestResult } from "@/domain/commands"
@@ -33,6 +33,10 @@ export function RequestDetails({
   const [saved, setSaved] = useState<string>()
   const [lastId, setLastId] = useState<string | undefined>(request?.id)
   const returningToTrip = useRef(false)
+  const cancelAssignmentReview = useRef<(() => void) | null>(null)
+  const setCancelAssignmentReview = useCallback((cancel: (() => void) | null) => {
+    cancelAssignmentReview.current = cancel
+  }, [])
   const editButton = useRef<HTMLButtonElement>(null)
   const bodyTop = useRef<HTMLDivElement>(null)
 
@@ -82,6 +86,11 @@ export function RequestDetails({
             }
           }}
           onEscapeKeyDown={(event) => {
+            if (cancelAssignmentReview.current) {
+              event.preventDefault()
+              cancelAssignmentReview.current()
+              return
+            }
             if (editing) {
               event.preventDefault()
               closeEditor()
@@ -149,6 +158,7 @@ export function RequestDetails({
                   view={view}
                   onConfirm={onConfirm}
                   activeOnly={activeOnly}
+                  onCancelReviewRef={setCancelAssignmentReview}
                   onViewDelivery={() => {
                     returningToTrip.current = true
                     onClose()

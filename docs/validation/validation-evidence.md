@@ -3,8 +3,8 @@
 **Ticket:** [#6 — Validate and deploy the complete prototype](https://github.com/SariKefel/hci-final-assesment/issues/6)  
 **Validation date:** 20 December 2026  
 **Deployed URL (signed-out public):** `https://aquadispatch.sarikefel.workers.dev`  
-**Cloudflare Worker:** `aquadispatch` (Workers Static Assets, Version ID `afd768c7-f21a-40f4-bf29-9432202809b1`)  
-**Backup walkthrough recording:** [`backup-walkthrough.webm`](backup-walkthrough.webm) (`1366 × 768`, captured against the live signed-out Cloudflare deployment)
+**Cloudflare Worker:** `aquadispatch` (Workers Static Assets, Version ID `eece5be9-c26a-4b31-9618-3d64a545a0a2`)  
+**Backup walkthrough recording:** [`backup-walkthrough.webm`](backup-walkthrough.webm) (`1366 × 768`, 64.3 s presenter-paced recording captured against the live signed-out Cloudflare deployment)
 
 ---
 
@@ -12,16 +12,17 @@
 
 - **Typecheck & production build:** `tsc --noEmit && vite build` passed cleanly (`0` errors).
 - **Cloudflare static deployment:** Configured in [`wrangler.jsonc`](../../wrangler.jsonc) (`"directory": "./dist"`, `"not_found_handling": "single-page-application"`). Dry-run and `wrangler deploy` uploaded all 17 static assets cleanly.
-- **Signed-out public access:** Verified via unauthenticated `curl -sSI https://aquadispatch.sarikefel.workers.dev` (`HTTP/2 200`, `content-type: text/html`, `server: cloudflare`) and by running the entire Playwright browser suite in clean signed-out Chromium contexts against `https://aquadispatch.sarikefel.workers.dev` (**27/27 passed**).
+- **Signed-out public access:** Verified via unauthenticated `curl -sSI https://aquadispatch.sarikefel.workers.dev` (`HTTP/2 200`, `content-type: text/html`, `server: cloudflare`) and by running the entire Playwright browser suite in clean signed-out Chromium contexts against `https://aquadispatch.sarikefel.workers.dev` (**29/29 passed**).
 - **Unit test suite:** `bun test src` (**17/17 passed**, 161 assertions across 5 test files).
 
 ---
 
-## 2. Discrepancy discovered & fixed during audit
+## 2. Discrepancies discovered & fixed during audit
 
 | Area | Finding | Fix applied | Verification |
 | --- | --- | --- | --- |
-| **NFR-02 · Normal text contrast** | Panel UI `NavRail.Group` rendered the `Dispatch` navigation section heading with `text-muted-foreground/70`, producing `rgb(128, 143, 162)` on `#ffffff` (**3.31:1 contrast**, below the 4.5:1 WCAG AA requirement across all 7 views). | Added `.app-rail [data-slot="nav-rail-group-label"] > span:first-child { color: var(--muted-foreground); }` in [`src/index.css`](../../src/index.css), restoring full `--muted-foreground` (`#4a607a` on `#ffffff`, **6.45:1 contrast**). | Automated WCAG AA contrast audit in [`test/prototype-validation.spec.ts`](../../test/prototype-validation.spec.ts) passed with **0 violations** across all 7 views, drawers, inline validation errors, awaiting-receipt delivery, and open incident screens. |
+| **NFR-02 · Normal text contrast** | Panel UI `NavRail.Group` rendered the `Dispatch` navigation section heading with `text-muted-foreground/70`, producing `rgb(128, 143, 162)` on `#ffffff` (**3.31:1 contrast**, below the 4.5:1 WCAG AA requirement across all 7 views). | Added `.app-rail [data-slot="nav-rail-group-label"] > span:first-child { color: var(--muted-foreground); }` in [`src/index.css`](../../src/index.css), restoring full `--muted-foreground` (`#4a607a` on `#ffffff`, **6.45:1 contrast**). | Automated WCAG AA contrast audit in [`test/prototype-validation.spec.ts`](../../test/prototype-validation.spec.ts) passed with **0 violations** across all 7 views, `RequestDetails`, `TankerDetails`, inline validation errors, awaiting-receipt delivery, open incident, and all review/reset dialogs. |
+| **NFR-01 / FR-07 · Nested Escape on assignment review** | Pressing `Escape` immediately after opening `Review assignment` inside `RequestDetails` could dismiss both the review dialog and the parent request drawer before Radix's nested layer effect settled. | Wired `onCancelReviewRef` between [`src/components/assignment.tsx`](../../src/components/assignment.tsx) and [`src/components/request-details.tsx`](../../src/components/request-details.tsx) so `RequestDetails` intercepts `Escape` while an assignment review is open and cancels only the review dialog. | Keyboard traversal test in [`test/prototype-validation.spec.ts`](../../test/prototype-validation.spec.ts) verified both `Escape` and `Cancel` close only `Review assignment`, leave `R-101` queued with zero trips, and return focus to `Review assignment`. |
 
 ---
 
@@ -35,7 +36,7 @@
 | FR-04 | Permit site/volume corrections only before first dispatch, preserving creation time. | `test/request-workflow.spec.ts` + `src/domain/commands.test.ts` verified Escape cancel leaves data unchanged, correction retains original timestamp, and `R-104` / post-dispatch `R-101` lock fields with explanation. | Pass |
 | FR-05 | Show priority, age, and reasons; oldest-first sort; require reason when skipping rank 1. | `test/request-workflow.spec.ts` + `src/domain/scenario.test.ts` verified `R-102` ranks 1st, oldest-first surfaces `R-101` (`3 hours`), and queue rank/override reason check still applies. | Pass |
 | FR-06 | Compare availability, capacity, and simulated ETA for remaining volume. | `test/operations-map.spec.ts` + `test/prototype-validation.spec.ts` verified `T-02` (`Too small`), `T-04` (`Busy serving R-104`), and `R-103` (`Only T-05 has enough capacity and it is out of service.`). | Pass |
-| FR-07 | Recheck eligibility at confirmation and commit trip + reservation together. | `test/prototype-validation.spec.ts` + `test/incident-workflow.spec.ts` verified Cancel creates nothing, rapid double-click on Confirm dispatch creates only one trip (`D-101`), and all views reflect it. | Pass |
+| FR-07 | Recheck eligibility at confirmation and commit trip + reservation together. | `test/prototype-validation.spec.ts` verified both `Escape` and `Cancel` on `Review assignment` create nothing and return focus, rapid double-click on `Confirm dispatch` creates only one trip (`D-101`), and all views reflect it. | Pass |
 | FR-08 | Show trip progress and trigger timestamped breakdown once per en-route trip. | `test/incident-workflow.spec.ts` + `src/domain/commands.test.ts` verified incident `I-100` opens, `T-01` becomes out of service, and second breakdown is disabled with explanation. | Pass |
 | FR-09 | Replace failed tanker on existing trip, preserving previous vehicle and ETA in history. | `test/incident-workflow.spec.ts` + `test/prototype-validation.spec.ts` verified `T-03` replaces `T-01` on `D-101` (`09:35 MYT`), incident resolves, `T-01` stays out of service, and history retains previous ETA `09:20 MYT`. | Pass |
 | FR-10 | Preserve interrupted trip if replacement is unavailable or cancelled. | `test/incident-workflow.spec.ts` verified stale ETA/availability rejection keeps `D-101` blocked, incident actionable, and arrival/receipt controls disabled. | Pass |
@@ -49,10 +50,10 @@
 
 | ID | Check | Evidence | Result |
 | --- | --- | --- | --- |
-| NFR-01 | Keyboard order, visible `:focus-visible` outline, Escape cancel, focus return across dispatch, recovery, and receipts. | `test/request-workflow.spec.ts`, `test/incident-workflow.spec.ts`, `test/delivery-analytics.spec.ts`, `test/operations-map.spec.ts`. | Pass |
-| NFR-02 | `≥ 4.5:1` normal text contrast, status colour paired with text + icons, labelled fields, live announcements, chart tables. | `test/prototype-validation.spec.ts` (0 contrast violations across all 7 views + drawers + errors + incident + receipt views), `src/components/record-ui.tsx`, `src/components/analytics.tsx`. | Pass |
+| NFR-01 | Keyboard order, visible `:focus-visible` outline, Escape cancel, focus return across dispatch, recovery, and receipts. | `test/prototype-validation.spec.ts` (full `Tab` traversal, `:focus-visible` outline assertions, `Escape` cancel, and focus return across dispatch, recovery, and receipts) + `test/request-workflow.spec.ts`, `test/incident-workflow.spec.ts`, `test/delivery-analytics.spec.ts`, `test/operations-map.spec.ts`. | Pass |
+| NFR-02 | `≥ 4.5:1` normal text contrast, status colour paired with text + icons, labelled fields, live announcements, chart tables. | `test/prototype-validation.spec.ts` (0 contrast violations across all 7 views, `RequestDetails`, `TankerDetails`, inline errors, awaiting-receipt delivery, open incident, and all review/reset dialogs), `src/components/record-ui.tsx`, `src/components/analytics.tsx`. | Pass |
 | NFR-03 | No horizontal page scroll at `1280 × 720` and `1440 × 900`; oldest queued site & urgent incident above the fold at `1366 × 768`; 200% zoom (`683 × 384`, `640 × 360`) panel reflow & contained table scrolling. | `test/prototype-validation.spec.ts` + `test/responsive-ui.spec.ts` verified across all 7 views and table regions. | Pass |
-| NFR-04 | Visible local feedback within `200 ms` in `≥ 19/20` trials; list dispatch works while map tiles load or fail. | **20 of 20 trials** passed within `200 ms` on the live build (`15.5 ms`–`83.9 ms`, median `53.9 ms`; see Section 5). Tile failure test in `test/operations-map.spec.ts` completed keyboard-only dispatch via list. | Pass |
+| NFR-04 | Visible local feedback within `200 ms` in `≥ 19/20` trials; list dispatch works while map tiles load or fail. | **20 of 20 trials** passed within `200 ms` on the live build (`15.5 ms`–`83.9 ms`, median `53.9 ms`; see Section 5). Pending-tile list dispatch verified in `test/prototype-validation.spec.ts`; failed-tile keyboard list dispatch verified in `test/operations-map.spec.ts`. | Pass |
 | NFR-05 | Reload persistence, confirmed reset restores scenario/filters/Overview, session-only fallback notice when storage is blocked. | `test/request-workflow.spec.ts`, `test/incident-workflow.spec.ts`, `test/delivery-analytics.spec.ts`, `test/data-table.spec.ts`. | Pass |
 | NFR-06 | Fictional simulation data labelled throughout, no personal data collected, synthetic locations & predefined reasons. | `test/prototype-validation.spec.ts` + `test/operations-map.spec.ts` verified `Simulation`, `Fictional sites and fleet`, and `Simulation · Synthetic Klang Valley locations`. | Pass |
 | NFR-07 | Separate Demo controls with advance 5 min, advance to selected ETA, trigger breakdown, and reset; invalid actions disabled with explanations. | `test/prototype-validation.spec.ts` + `test/incident-workflow.spec.ts` verified disabled menu items with explicit explanations and separation from dispatch controls. | Pass |
