@@ -152,6 +152,11 @@ test("tanker driver view inspects T-04, T-01, T-05 and reports arrival without r
   await expect(page.getByText("Standing by at Cedar depot")).toBeVisible()
   await expect(page.getByText("Available", { exact: true }).first()).toBeVisible()
 
+  // Demo controls disabled breakdown reason is scoped to the driver role
+  await page.getByRole("button", { name: "Demo controls" }).click()
+  await expect(page.getByRole("menuitem", { name: "Trigger breakdown (T-01 has no en-route trip)" })).toBeDisabled()
+  await page.keyboard.press("Escape")
+
   // T-05 at reset -> Out of service at North maintenance yard
   await vehicleSelect.selectOption("T-05")
   await expect(page.getByText("Out of service · North maintenance yard")).toBeVisible()
@@ -273,10 +278,19 @@ test("cross-role workflow: Coordinator -> Driver breakdown -> Coordinator replac
   await expect(litresInput).toBeFocused()
 
   await litresInput.fill("3500")
-  await page.getByRole("button", { name: "Review receipt" }).click()
+  const reviewReceiptBtn = page.getByRole("button", { name: "Review receipt" })
+  await reviewReceiptBtn.click()
   const receiptDialog = page.getByRole("dialog", { name: "Review delivery receipt" })
+  await waitForDialogReady(page, receiptDialog)
   await expect(receiptDialog).toContainText("1,500 L (returns to queue)")
+  await page.keyboard.press("Escape")
+  await expect(receiptDialog).toHaveCount(0)
+  await expect(reviewReceiptBtn).toBeFocused()
+
+  await reviewReceiptBtn.click()
   await receiptDialog.getByRole("button", { name: "Confirm receipt" }).click()
+  await expect(page.locator(".role-status-banner")).toContainText("3,500 L delivered. 1,500 L remaining for R-101.")
+  await expect(page.locator("#page-title")).toBeFocused()
   await expect(page.getByText("1,500 L still owed (queued)")).toBeVisible()
 
   // 8. Verify 1,500 L remaining and T-03 released across Driver and Coordinator views
@@ -290,10 +304,17 @@ test("cross-role workflow: Coordinator -> Driver breakdown -> Coordinator replac
   await expect(page.getByRole("link", { name: /Available tankers 2\b/ })).toBeVisible()
   await expect(page.getByRole("link", { name: /Outstanding water 18,500 L/ })).toBeVisible()
 
-  // 9. Site representative submits a pre-bound request for Cedar Flats with validation
+  // 9. Site representative submits a pre-bound request for Cedar Flats with Escape cancel and validation
   await switchRole(page, "Site representative")
-  await page.getByRole("button", { name: "Submit water request" }).click()
+  const submitRequestBtn = page.getByRole("button", { name: "Submit water request" })
+  await submitRequestBtn.click()
   const addDialog = page.getByRole("dialog", { name: "Submit water request · Cedar Flats" })
+  await waitForDialogReady(page, addDialog)
+  await page.keyboard.press("Escape")
+  await expect(addDialog).toHaveCount(0)
+  await expect(submitRequestBtn).toBeFocused()
+
+  await submitRequestBtn.click()
   await expect(addDialog).toContainText("Cedar Flats · Petaling")
   await addDialog.getByLabel("Requested litres").fill("10001")
   await addDialog.getByRole("button", { name: "Save request" }).click()
@@ -319,7 +340,7 @@ test("cross-role workflow: Coordinator -> Driver breakdown -> Coordinator replac
   await expect(page.getByRole("link", { name: /Outstanding water 22,000 L/ })).toBeVisible()
 })
 
-test("responsive layout has no horizontal overflow across driver and site views at 390px, 640px (200% zoom), 1280px, and 1440px", async ({ page }) => {
+test("responsive layout has no horizontal overflow across all three roles at 390px, 640px (200% zoom), 1280px, and 1440px", async ({ page }) => {
   await page.goto("/")
   await resetDemo(page)
 
@@ -327,6 +348,13 @@ test("responsive layout has no horizontal overflow across driver and site views 
 
   for (const width of widths) {
     await page.setViewportSize({ width, height: 800 })
+
+    await switchRole(page, "Coordinator").catch(() => {})
+    await page.goto("/#overview")
+    await expect(page.locator("#page-title")).toBeVisible()
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+      .toBeLessThanOrEqual(width)
 
     await switchRole(page, "Tanker driver")
     await page.getByLabel("Vehicle").selectOption("T-04")

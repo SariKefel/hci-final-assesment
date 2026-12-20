@@ -204,12 +204,14 @@ export function App({ store }: { store: ScenarioStore }) {
   }
 
   const selectedEta = selectedTrip?.state === "en route" ? selectedTrip.eta : null
-  const breakdownUnavailable = breakdownRestriction(selectedTrip, scenario.incidents)
   const noTripPrompt = role === "coordinator"
     ? "select an en-route trip in Deliveries or Operations map"
     : role === "driver"
       ? `${roleState.tankerId} has no en-route trip`
       : `${siteView?.site.name ?? "this site"} has no en-route trip`
+  const breakdownUnavailable = selectedTrip
+    ? breakdownRestriction(selectedTrip, scenario.incidents)
+    : noTripPrompt
   const etaLabel = selectedTrip && selectedEta !== null
     ? `Advance to selected ETA (${selectedTrip.id} · ${clock(selectedEta)})`
     : selectedTrip ? `Advance to selected ETA (${selectedTrip.id} has no upcoming arrival)`

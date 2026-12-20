@@ -104,7 +104,6 @@ export interface DriverView {
   canReportBreakdown: boolean
   breakdownBlockedReason?: string
   canReportArrival: boolean
-  arrivalBlockedReason?: string
 }
 
 export function selectDriverView(scenario: Scenario, view: Operations, tankerId: string): DriverView {
@@ -145,12 +144,6 @@ export function selectDriverView(scenario: Scenario, view: Operations, tankerId:
     ? breakdownRestriction(activeTrip, scenario.incidents)
     : `${tanker.id} has no active en-route trip`
 
-  const arrivalBlockedReason = !activeTrip
-    ? `${tanker.id} has no active en-route trip`
-    : activeTrip.state !== "en route"
-      ? `${activeTrip.id} is ${activeTrip.state}`
-      : undefined
-
   return {
     tanker,
     activeTrip,
@@ -160,8 +153,7 @@ export function selectDriverView(scenario: Scenario, view: Operations, tankerId:
     trips,
     canReportBreakdown: Boolean(activeTrip && !breakdownRestrictionMessage),
     breakdownBlockedReason: breakdownRestrictionMessage,
-    canReportArrival: Boolean(activeTrip && !arrivalBlockedReason),
-    arrivalBlockedReason,
+    canReportArrival: Boolean(activeTrip && activeTrip.state === "en route"),
   }
 }
 

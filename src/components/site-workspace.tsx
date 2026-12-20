@@ -18,11 +18,21 @@ import { AnimatedCounter } from "@/components/arc/animated-counter/animated-coun
 import { Button } from "@/components/arc/button/button"
 import type { ReceiptResult, ReceiptReview } from "@/domain/receipts"
 import type { SiteRequestView, SiteView } from "@/domain/roles"
-import { sites, type SiteId } from "@/domain/scenario"
+import { sites, type SiteId, type Trip } from "@/domain/scenario"
 import { age, clock, litres, timestamp } from "@/lib/format"
 import { ReceiptVerificationForm } from "./receipt-verification"
 import { Badge, EmptyRecords, FilterSelect } from "./record-ui"
 import type { SitePageId } from "./workspace-nav"
+
+function formatSiteEta(activeTrip: Trip | undefined, compact = false) {
+  if (!activeTrip) return compact ? "-" : "Awaiting assignment"
+  if (activeTrip.state === "blocked") return compact ? "Delayed" : "Delayed (blocked)"
+  if (activeTrip.state === "awaiting receipt") {
+    if (compact) return "Arrived"
+    return activeTrip.arrivedAt !== undefined ? `Arrived ${clock(activeTrip.arrivedAt)}` : "Arrived"
+  }
+  return activeTrip.eta !== null ? clock(activeTrip.eta) : compact ? "-" : "Unavailable"
+}
 
 function SiteDeliveryNotice({ item }: { item: SiteRequestView }) {
   const { request, activeTrip, openIncident, resolvedIncidents } = item
@@ -115,6 +125,15 @@ export function SiteWorkspace({
   const { site, requests, awaitingReceiptTrips, summary } = siteView
   const [notice, setNotice] = useState("")
 
+  async function confirmSiteReceipt(review: ReceiptReview) {
+    const result = await onConfirmReceipt(review)
+    if (result.ok) {
+      setNotice(result.message)
+      requestAnimationFrame(() => document.getElementById("page-title")?.focus())
+    }
+    return result
+  }
+
   const titleByPage: Record<SitePageId, string> = {
     "site-status": "Site status",
     "site-requests": "My requests",
@@ -160,8 +179,10 @@ export function SiteWorkspace({
             leadingIcon={<Building2 size={15} aria-hidden="true" />}
             value={selectedSiteId}
             onChange={(event) => {
+              const selected = sites.find(({ id }) => id === event.currentTarget.value)
+              if (!selected) return
               setNotice("")
-              onSelectSite(event.currentTarget.value as SiteId)
+              onSelectSite(selected.id)
             }}
           >
             {sites.map((item) => (
@@ -305,15 +326,7 @@ export function SiteWorkspace({
                       <div><dt>Outstanding</dt><dd>{litres(item.request.outstanding)}</dd></div>
                       <div>
                         <dt>Live ETA</dt>
-                        <dd>
-                          {item.activeTrip?.state === "blocked"
-                            ? "Delayed (blocked)"
-                            : item.activeTrip?.state === "awaiting receipt"
-                              ? `Arrived ${item.activeTrip.arrivedAt !== undefined ? clock(item.activeTrip.arrivedAt) : ""}`.trim()
-                              : item.activeTrip?.eta != null
-                                ? clock(item.activeTrip.eta)
-                                : "Awaiting assignment"}
-                        </dd>
+                        <dd>{formatSiteEta(item.activeTrip)}</dd>
                       </div>
                     </dl>
 
@@ -369,15 +382,7 @@ export function SiteWorkspace({
                         <td className="num-col">{litres(request.requestedLitres)}</td>
                         <td className="num-col">{litres(request.delivered)}</td>
                         <td className="num-col weight-semibold">{litres(request.outstanding)}</td>
-                        <td className="num-col">
-                          {activeTrip?.state === "blocked"
-                            ? "Delayed"
-                            : activeTrip?.state === "awaiting receipt"
-                              ? "Arrived"
-                              : activeTrip?.eta != null
-                                ? clock(activeTrip.eta)
-                                : "-"}
-                        </td>
+                        <td className="num-col">{formatSiteEta(activeTrip, true)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -452,8 +457,7 @@ export function SiteWorkspace({
                     <ReceiptVerificationForm
                       trip={trip}
                       request={request}
-                      onConfirmReceipt={onConfirmReceipt}
-                      onConfirmed={setNotice}
+                      onConfirmReceipt={confirmSiteReceipt}
                     />
                   </article>
                 ))}

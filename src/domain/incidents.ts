@@ -11,7 +11,7 @@ export function breakdownRestriction(trip: Trip | undefined, incidents: readonly
   if (incidents.some(({ tripId }) => tripId === trip.id)) return `${trip.id} already had a breakdown`
 }
 
-type IncidentResult =
+export type IncidentResult =
   | { ok: false; message: string }
   | { ok: true; scenario: Scenario; incident: Incident }
 

@@ -5,15 +5,12 @@ import { Alert } from "@/components/arc/alert/alert"
 import { Button } from "@/components/arc/button/button"
 import { Dialog, DialogContent } from "@/components/arc/dialog/dialog"
 import type { ArrivalResult } from "@/domain/commands"
+import type { IncidentResult } from "@/domain/incidents"
 import type { DriverView } from "@/domain/roles"
-import type { Incident, Scenario, TankerRecord, Trip } from "@/domain/scenario"
+import type { TankerRecord, Trip } from "@/domain/scenario"
 import { clock, litres, timestamp } from "@/lib/format"
 import { Badge, EmptyRecords, FilterSelect } from "./record-ui"
 import type { DriverPageId } from "./workspace-nav"
-
-type BreakdownResult =
-  | { ok: false; message: string }
-  | { ok: true; scenario: Scenario; incident: Incident }
 
 export function DriverWorkspace({
   page,
@@ -31,7 +28,7 @@ export function DriverWorkspace({
   selectedTankerId: string
   now: number
   onSelectTanker: (tankerId: string) => void
-  onReportBreakdown: (trip: Trip) => Promise<BreakdownResult>
+  onReportBreakdown: (trip: Trip) => Promise<IncidentResult>
   onReportArrival: (trip: Trip) => Promise<ArrivalResult>
 }) {
   const { tanker, activeTrip, destination, openIncident, relatedIncidents, trips } = driverView
