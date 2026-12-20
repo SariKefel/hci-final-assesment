@@ -36,15 +36,17 @@ const requestsTableConfig = createDataTableConfig({
 export function Requests({
   requests,
   initialStatus,
+  initialDistrict,
   onOpenRequest,
   onAdd,
 }: {
   requests: readonly RequestRecord[]
   initialStatus?: RequestFilters["status"]
+  initialDistrict?: RequestFilters["district"]
   onOpenRequest: OpenRequest
   onAdd: (trigger: HTMLElement) => void
 }) {
-  const [filters, setFilters] = useState<RequestFilters>({ status: initialStatus })
+  const [filters, setFilters] = useState<RequestFilters>({ status: initialStatus, district: initialDistrict })
   const searchInput = useRef<HTMLInputElement>(null)
   const rows = useMemo(() => queryRequests(requests, filters), [requests, filters])
   const filtered = Boolean(filters.search?.trim() || filters.district || filters.priority || filters.status)

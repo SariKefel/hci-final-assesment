@@ -35,6 +35,7 @@ export interface Tanker {
 
 export interface Trip {
   id: string
+  instanceId?: string
   requestId: string
   tankerId: string
   plannedLitres: number
@@ -104,7 +105,7 @@ export function createDemoScenario(): Scenario {
       { id: "T-04", capacity: 5000, travelMinutes: 15, outOfService: false },
       { id: "T-05", capacity: 10000, travelMinutes: null, outOfService: true },
     ],
-    trips: [{ id: "D-100", requestId: "R-104", tankerId: "T-04", plannedLitres: 3000, state: "en route", eta: onDemoDay("09:15"), history: [inProgress] }],
+    trips: [{ id: "D-100", instanceId: crypto.randomUUID(), requestId: "R-104", tankerId: "T-04", plannedLitres: 3000, state: "en route", eta: onDemoDay("09:15"), history: [inProgress] }],
     incidents: [],
     receipts: [],
   }

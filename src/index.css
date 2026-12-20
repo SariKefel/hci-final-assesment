@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@source "../node_modules/panelui-web/dist/components/bar-chart";
 @source "../node_modules/panelui-web/dist/components/kpi";
 @source "../node_modules/panelui-web/dist/components/nav-rail";
 @source "../node_modules/panelui-web/dist/components/sheet";
@@ -2396,5 +2397,165 @@ button.app-button:hover:not(:disabled) {
   .map-sim-pill {
     font-size: 0.7rem;
     padding: 0.28rem 0.55rem;
+  }
+}
+
+/* Delivery verification & request receipts */
+.delivery-column {
+  display: grid;
+  gap: 1rem;
+  align-content: start;
+}
+
+.receipt-panel,
+.receipt-summary {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.95rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--surface-muted);
+}
+
+.receipt-summary {
+  border-color: color-mix(in srgb, var(--success) 28%, var(--border));
+  background: color-mix(in srgb, var(--success) 6%, var(--card));
+}
+
+.receipt-summary-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+}
+
+.receipt-summary-head > svg {
+  color: var(--success);
+  margin-top: 0.15rem;
+}
+
+.trip-receipt-list {
+  list-style: none;
+  margin: 0.6rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.6rem;
+}
+
+.trip-receipt-item {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--card);
+}
+
+.trip-receipt-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+/* District analytics */
+.analytics-grid {
+  margin-top: 0.95rem;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.15rem;
+}
+
+.analytics-grid .records-panel {
+  margin-top: 0;
+}
+
+.analytics-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-x: clip;
+}
+
+.analytics-chart {
+  padding: 1rem 1.05rem 0.75rem;
+  border-top: 1px solid var(--border-subtle);
+  min-width: 0;
+}
+
+.analytics-filter-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.table-scroll {
+  position: relative;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.table-scroll:focus-visible {
+  outline: var(--focus-outline-width) solid var(--focus-outline);
+  outline-offset: -2px;
+}
+
+.analytics-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+.analytics-table caption {
+  text-align: left;
+  padding: 0.65rem 1.05rem;
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--muted-foreground);
+  background: var(--surface-muted);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.analytics-table th,
+.analytics-table td {
+  padding: 0.68rem 0.9rem;
+  border-bottom: 1px solid var(--border-subtle);
+  text-align: left;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.analytics-table thead th {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted-foreground);
+  background: var(--card);
+}
+
+.analytics-table tbody th {
+  font-weight: 600;
+}
+
+.analytics-table tbody tr[aria-current="true"] {
+  background: var(--accent);
+}
+
+.analytics-table tfoot th,
+.analytics-table tfoot td {
+  font-weight: 600;
+  background: var(--surface-muted);
+  border-bottom: none;
+}
+
+.analytics-table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 72rem) {
+  .analytics-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

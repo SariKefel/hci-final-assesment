@@ -1,4 +1,4 @@
-import { ClipboardList, Droplets, FlaskConical, LayoutGrid, Map as MapIcon, ShieldAlert, Truck, Waypoints } from "lucide-react"
+import { BarChart3, ClipboardList, Droplets, FlaskConical, LayoutGrid, Map as MapIcon, ShieldAlert, Truck, Waypoints } from "lucide-react"
 import type { ReactNode } from "react"
 import { NavRail, useNavRail } from "panelui-web/nav-rail"
 import { Tooltip } from "@/components/arc/tooltip/tooltip"
@@ -11,6 +11,7 @@ export const pages = [
   { id: "fleet", label: "Fleet", Icon: Truck },
   { id: "deliveries", label: "Deliveries", Icon: Waypoints },
   { id: "incidents", label: "Incidents", Icon: ShieldAlert },
+  { id: "analytics", label: "Analytics", Icon: BarChart3 },
 ] as const
 
 export type PageId = (typeof pages)[number]["id"]

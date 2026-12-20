@@ -5,6 +5,7 @@ import { Button } from "@/components/arc/button/button"
 import { Dialog, DialogContent } from "@/components/arc/dialog/dialog"
 import { DropdownMenu } from "@/components/arc/dropdown-menu/dropdown-menu"
 import Toast from "@/components/arc/toast/toast"
+import { Analytics } from "@/components/analytics"
 import { Assignment } from "@/components/assignment"
 import { OperationsMap } from "@/components/operations-map"
 import { OperationsRecords } from "@/components/operations-records"
@@ -14,10 +15,12 @@ import { RequestForm } from "@/components/request-form"
 import { Requests } from "@/components/requests"
 import { TankerDetails } from "@/components/tanker-details"
 import { pages, TopbarNavControl, WorkspaceShell } from "@/components/workspace-nav"
+import { districts, type District } from "@/domain/analytics"
 import { advanceClock, advanceToTrip, correctRequest, createRequest } from "@/domain/commands"
 import { confirmDispatch, type DispatchReview } from "@/domain/dispatch"
 import { breakdownRestriction, confirmReplacement, triggerBreakdown, type ReplacementReview } from "@/domain/incidents"
 import { resolveMapSelectedTrip, type MapSelection, type OperationsMapFilters } from "@/domain/operations-map"
+import { confirmReceipt, type ReceiptReview } from "@/domain/receipts"
 import { createDemoScenario, minute, selectOperations, type RequestRecord, type Scenario, type TankerRecord } from "@/domain/scenario"
 import type { ScenarioStore } from "@/domain/store"
 import { clock, date, litres } from "@/lib/format"
@@ -43,6 +46,8 @@ export function App({ store }: { store: ScenarioStore }) {
   const page = pages.find(({ id }) => id === pageId) ?? pages[0]
   const params = new URLSearchParams(search)
   const filter = params.get("status")
+  const rawDistrict = params.get("district")
+  const districtFilter = districts.find((district) => district === rawDistrict) as District | undefined
 
   const [modal, setModal] = useState<"add" | "reset" | null>(null)
   const [selection, setSelection] = useState<{ id: string; route: string }>()
@@ -152,6 +157,12 @@ export function App({ store }: { store: ScenarioStore }) {
   }
 
   const replaceTanker = (review: ReplacementReview) => runCommand((current) => confirmReplacement(current, review))
+
+  const recordReceipt = async (review: ReceiptReview) => {
+    const result = await runCommand((current) => confirmReceipt(current, review))
+    if (result.ok) announce(result.message)
+    return result
+  }
 
   async function reset() {
     if (resetting.current) return
@@ -267,6 +278,7 @@ export function App({ store }: { store: ScenarioStore }) {
               key={hash}
               requests={view.requests}
               initialStatus={filter === "queued" || filter === "outstanding" ? filter : undefined}
+              initialDistrict={districtFilter}
               onOpenRequest={openRequest}
               onAdd={(origin) => { trigger.current = origin; setModal("add") }}
             />
@@ -296,6 +308,15 @@ export function App({ store }: { store: ScenarioStore }) {
               scenario={scenario}
               onOpenRequest={openRequest}
               onReplace={replaceTanker}
+              onConfirmReceipt={recordReceipt}
+            />
+          )}
+          {page.id === "analytics" && (
+            <Analytics
+              key={hash}
+              scenario={scenario}
+              initialDistrict={districtFilter}
+              onOpenRequest={openRequest}
             />
           )}
         </main>
@@ -304,6 +325,8 @@ export function App({ store }: { store: ScenarioStore }) {
       <RequestDetails
         activeOnly={filter === "active"}
         view={view}
+        trips={scenario.trips}
+        receipts={scenario.receipts}
         onConfirm={assign}
         request={request}
         onClose={() => setSelection(undefined)}

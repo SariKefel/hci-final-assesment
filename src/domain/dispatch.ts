@@ -68,7 +68,7 @@ export function confirmDispatch(scenario: Scenario, review: DispatchReview): Dis
     description: `${tanker.id} dispatched to ${request.site.name} on trip ${id}.${override}`,
   }
   const trip: Trip = {
-    id, requestId: request.id, tankerId: tanker.id, plannedLitres: request.outstanding,
+    id, instanceId: crypto.randomUUID(), requestId: request.id, tankerId: tanker.id, plannedLitres: request.outstanding,
     state: "en route", eta: tanker.eta, history: [event],
   }
   const requests = scenario.requests.map((record) => record.id === request.id

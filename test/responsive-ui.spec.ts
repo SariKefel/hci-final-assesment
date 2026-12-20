@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test"
 
-const routes = ["/", "/#map", "/#requests", "/#fleet", "/#deliveries", "/#incidents"]
+const routes = ["/", "/#map", "/#requests", "/#fleet", "/#deliveries", "/#incidents", "/#analytics"]
 const widths = [390, 768, 1024, 1366, 1440]
 
 test("no horizontal page overflow across routes and responsive breakpoints", async ({ page }) => {

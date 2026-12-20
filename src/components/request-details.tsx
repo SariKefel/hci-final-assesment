@@ -3,15 +3,18 @@ import { useRef, useState } from "react"
 import { Button } from "@/components/arc/button/button"
 import { Drawer, DrawerContent, useDrawerItem } from "@/components/arc/drawer/drawer"
 import { dispatchLock, type DemandInput, type RequestResult } from "@/domain/commands"
-import type { RequestRecord } from "@/domain/scenario"
+import type { Receipt, RequestRecord, Trip } from "@/domain/scenario"
 import { age, litres, timestamp } from "@/lib/format"
 import { Assignment, type AssignmentProps } from "./assignment"
+import { deliveryHref } from "./delivery"
 import { Badge } from "./record-ui"
 import { RequestForm } from "./request-form"
 
 export function RequestDetails({
   request,
   view,
+  trips,
+  receipts,
   onConfirm,
   activeOnly,
   onClose,
@@ -19,6 +22,8 @@ export function RequestDetails({
   onCorrect,
 }: Omit<AssignmentProps, "request"> & {
   request?: RequestRecord
+  trips: readonly Trip[]
+  receipts: readonly Receipt[]
   onClose: () => void
   onReturnFocus: () => void
   onCorrect: (requestId: string, input: DemandInput) => Promise<RequestResult>
@@ -36,6 +41,10 @@ export function RequestDetails({
     setEditing(false)
     setSaved(undefined)
   }
+
+  const requestTrips = shown ? trips.filter(({ requestId }) => requestId === shown.id) : []
+  const receiptsByTrip = new Map(receipts.map((receipt) => [receipt.tripId, receipt]))
+  const deliveredTotal = shown ? Math.max(0, shown.requestedLitres - shown.outstanding) : 0
 
   function closeEditor() {
     setEditing(false)
@@ -114,6 +123,7 @@ export function RequestDetails({
               <>
                 <dl className="detail-grid">
                   <div><dt>Requested</dt><dd>{litres(shown.requestedLitres)}</dd></div>
+                  <div><dt>Delivered</dt><dd>{litres(deliveredTotal)}</dd></div>
                   <div><dt>Outstanding</dt><dd>{litres(shown.outstanding)}</dd></div>
                   <div><dt>Received</dt><dd>{timestamp(shown.createdAt)}</dd></div>
                   <div><dt>Age</dt><dd>{age(shown.ageMinutes)}</dd></div>
@@ -134,7 +144,7 @@ export function RequestDetails({
                 )}
 
                 <Assignment
-                  key={shown.id}
+                  key={`${shown.id}-${shown.outstanding}`}
                   request={shown}
                   view={view}
                   onConfirm={onConfirm}
@@ -144,6 +154,40 @@ export function RequestDetails({
                     onClose()
                   }}
                 />
+
+                {requestTrips.length > 0 && (
+                  <section className="history" aria-labelledby="trips-receipts-title">
+                    <h3 id="trips-receipts-title">Trips and receipts</h3>
+                    <ul className="trip-receipt-list">
+                      {requestTrips.map((trip) => {
+                        const tripReceipt = receiptsByTrip.get(trip.id)
+                        return (
+                          <li key={trip.id} className="trip-receipt-item">
+                            <div className="trip-receipt-head">
+                              <a
+                                className="text-link"
+                                href={deliveryHref(trip.id, activeOnly)}
+                                onClick={() => {
+                                  returningToTrip.current = true
+                                  onClose()
+                                }}
+                              >
+                                {trip.id} · {trip.tankerId}
+                              </a>
+                              <Badge state={trip.state} />
+                            </div>
+                            <p className="subtle">
+                              Planned {litres(trip.plannedLitres)}
+                              {tripReceipt
+                                ? ` · Receipt ${litres(tripReceipt.litres)} (${timestamp(tripReceipt.confirmedAt)})`
+                                : " · No receipt recorded"}
+                            </p>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  </section>
+                )}
 
                 {shown.hasDispatched ? (
                   <p className="lock-note">

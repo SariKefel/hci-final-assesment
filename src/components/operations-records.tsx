@@ -5,7 +5,8 @@ import { DataTable } from "@/components/data-table/data-table"
 import { DataTableColumnHeader } from "@/components/data-table/data-table-column-header"
 import { DataTableToolbar } from "@/components/data-table/data-table-toolbar"
 import type { ReplacementResult, ReplacementReview } from "@/domain/incidents"
-import type { Incident, Operations, RequestRecord, Scenario, Trip } from "@/domain/scenario"
+import type { ReceiptResult, ReceiptReview } from "@/domain/receipts"
+import type { Incident, Operations, Receipt, RequestRecord, Scenario, Trip } from "@/domain/scenario"
 import { useDataTable } from "@/hooks/use-data-table"
 import { createDataTableConfig } from "@/lib/data-table-config"
 import type { DataTableFeatures } from "@/lib/data-table-features"
@@ -21,6 +22,7 @@ type RecordPage = "fleet" | "deliveries" | "incidents"
 interface DeliveryRow {
   trip: Trip
   request?: RequestRecord
+  receipt?: Receipt
 }
 
 const labels = {
@@ -37,6 +39,7 @@ const deliveriesTableConfig = createDataTableConfig({
     tankerId: {},
     state: { variant: "select" },
     plannedLitres: {},
+    deliveredLitres: {},
     eta: {},
   },
 })
@@ -68,23 +71,28 @@ const incidentStatusOptions = [
 function DeliveryTripsTable({
   trips,
   requests,
+  receipts,
   selectedTripId,
   activeOnly,
   onOpenRequest,
 }: {
   trips: readonly Trip[]
   requests: readonly RequestRecord[]
+  receipts: readonly Receipt[]
   selectedTripId?: string
   activeOnly: boolean
   onOpenRequest: OpenRequest
 }) {
   const rows = useMemo<DeliveryRow[]>(
-    () =>
-      trips.map((trip) => ({
+    () => {
+      const receiptsByTrip = new Map(receipts.map((receipt) => [receipt.tripId, receipt]))
+      return trips.map((trip) => ({
         trip,
         request: requests.find(({ id }) => id === trip.requestId),
-      })),
-    [trips, requests],
+        receipt: receiptsByTrip.get(trip.id),
+      }))
+    },
+    [trips, requests, receipts],
   )
 
   const columns = useMemo<ColumnDef<DataTableFeatures, DeliveryRow>[]>(
@@ -152,15 +160,23 @@ function DeliveryTripsTable({
       {
         id: "plannedLitres",
         accessorFn: (row) => row.trip.plannedLitres,
-        size: 148,
+        size: 140,
         header: ({ column }) => <DataTableColumnHeader column={column} />,
         cell: ({ row }) => litres(row.original.trip.plannedLitres),
         meta: { label: "Planned volume", align: "right" },
       },
       {
+        id: "deliveredLitres",
+        accessorFn: (row) => row.receipt?.litres ?? -1,
+        size: 128,
+        header: ({ column }) => <DataTableColumnHeader column={column} />,
+        cell: ({ row }) => (row.original.receipt ? litres(row.original.receipt.litres) : "-"),
+        meta: { label: "Receipt", align: "right" },
+      },
+      {
         id: "eta",
         accessorFn: (row) => row.trip.eta ?? Number.POSITIVE_INFINITY,
-        size: 124,
+        size: 120,
         header: ({ column }) => <DataTableColumnHeader column={column} />,
         cell: ({ row }) => (row.original.trip.eta !== null ? clock(row.original.trip.eta) : "-"),
         meta: { label: "ETA", align: "right" },
@@ -283,7 +299,7 @@ function IncidentRecordsTable({
   )
 }
 
-export function OperationsRecords({ page, filter, selectedTrip, selectedTanker, selectedIncidentId, view, scenario, onOpenRequest, onReplace }: {
+export function OperationsRecords({ page, filter, selectedTrip, selectedTanker, selectedIncidentId, view, scenario, onOpenRequest, onReplace, onConfirmReceipt }: {
   selectedTrip?: Trip
   selectedTanker: string | null
   selectedIncidentId: string | null
@@ -293,6 +309,7 @@ export function OperationsRecords({ page, filter, selectedTrip, selectedTanker, 
   scenario: Scenario
   onOpenRequest: OpenRequest
   onReplace: (review: ReplacementReview) => Promise<ReplacementResult>
+  onConfirmReceipt: (review: ReceiptReview) => Promise<ReceiptResult>
 }) {
   const { title, description } = labels[page]
   const tankers = filter === "available" ? view.tankers.filter(({ status }) => status === "available") : view.tankers
@@ -316,10 +333,13 @@ export function OperationsRecords({ page, filter, selectedTrip, selectedTanker, 
       </div>
       {selectedTrip && destination && (
         <Delivery
+          key={selectedTrip.instanceId ?? selectedTrip.id}
           trip={selectedTrip}
           request={destination}
+          receipt={scenario.receipts.find(({ tripId }) => tripId === selectedTrip.id)}
           listHref={listHref}
           onOpenRequest={onOpenRequest}
+          onConfirmReceipt={onConfirmReceipt}
           incidentLink={deliveryIncident && incidentHref(deliveryIncident.id)}
         />
       )}
@@ -347,6 +367,7 @@ export function OperationsRecords({ page, filter, selectedTrip, selectedTanker, 
           <DeliveryTripsTable
             trips={trips}
             requests={view.requests}
+            receipts={scenario.receipts}
             selectedTripId={selectedTrip?.id}
             activeOnly={filter === "active"}
             onOpenRequest={onOpenRequest}
