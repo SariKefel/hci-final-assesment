@@ -6,7 +6,7 @@ import { Dialog, DialogContent } from "@/components/arc/dialog/dialog"
 import { DropdownMenu } from "@/components/arc/dropdown-menu/dropdown-menu"
 import Toast from "@/components/arc/toast/toast"
 import { Assignment } from "@/components/assignment"
-import { OperationsMap, type MapSelection } from "@/components/operations-map"
+import { OperationsMap } from "@/components/operations-map"
 import { OperationsRecords } from "@/components/operations-records"
 import { Overview, type OpenRequest } from "@/components/overview"
 import { RequestDetails } from "@/components/request-details"
@@ -17,7 +17,7 @@ import { pages, TopbarNavControl, WorkspaceShell } from "@/components/workspace-
 import { advanceClock, advanceToTrip, correctRequest, createRequest } from "@/domain/commands"
 import { confirmDispatch, type DispatchReview } from "@/domain/dispatch"
 import { breakdownRestriction, confirmReplacement, triggerBreakdown, type ReplacementReview } from "@/domain/incidents"
-import type { OperationsMapFilters } from "@/domain/operations-map"
+import { resolveMapSelectedTrip, type MapSelection, type OperationsMapFilters } from "@/domain/operations-map"
 import { createDemoScenario, minute, selectOperations, type RequestRecord, type Scenario, type TankerRecord } from "@/domain/scenario"
 import type { ScenarioStore } from "@/domain/store"
 import { clock, date, litres } from "@/lib/format"
@@ -59,10 +59,8 @@ export function App({ store }: { store: ScenarioStore }) {
 
   const selectedTrip = page.id === "deliveries"
     ? scenario.trips.find(({ id }) => id === params.get("trip"))
-    : page.id === "map" && mapSelection
-      ? mapSelection.kind === "request"
-        ? view.activeTrips.find(({ requestId }) => requestId === mapSelection.id)
-        : view.tankers.find(({ id }) => id === mapSelection.id)?.trip
+    : page.id === "map"
+      ? resolveMapSelectedTrip(view, mapSelection)
       : undefined
   const fleetRequest = page.id === "fleet" && view.requests.find(({ id }) => id === params.get("request"))
 
@@ -83,10 +81,11 @@ export function App({ store }: { store: ScenarioStore }) {
   const announce = (text: string) => setFeedback((previous) => ({ id: (previous?.id ?? 0) + 1, text }))
 
   const openRequest: OpenRequest = useCallback((record, origin) => {
+    const currentHash = routeSnapshot()
     trigger.current = origin
     setTankerSelection(undefined)
-    setSelection({ id: record.id, route: routeSnapshot() })
-    if (routeSnapshot().slice(1).split("?", 2)[0] === "map") {
+    setSelection({ id: record.id, route: currentHash })
+    if (currentHash.slice(1).split("?", 2)[0] === "map") {
       setMapSelection({ kind: "request", id: record.id })
     }
   }, [])

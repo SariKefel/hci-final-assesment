@@ -1,6 +1,6 @@
 import type { ColumnDef } from "@tanstack/react-table"
-import { ArrowDownWideNarrow, ArrowUpRight, ChevronDown, ListFilter, Plus, Search } from "lucide-react"
-import { useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react"
+import { ArrowDownWideNarrow, ArrowUpRight, ListFilter, Plus, Search } from "lucide-react"
+import { useMemo, useRef, useState } from "react"
 import { Button } from "@/components/arc/button/button"
 import { SearchField } from "@/components/arc/search-field/search-field"
 import { Tooltip } from "@/components/arc/tooltip/tooltip"
@@ -14,7 +14,7 @@ import { createDataTableConfig } from "@/lib/data-table-config"
 import type { DataTableFeatures } from "@/lib/data-table-features"
 import { age, litres } from "@/lib/format"
 import type { OpenRequest } from "./overview"
-import { Badge, EmptyRecords } from "./record-ui"
+import { Badge, EmptyRecords, FilterSelect } from "./record-ui"
 
 const districts = [...new Set(sites.map(({ district }) => district))].sort()
 
@@ -270,21 +270,5 @@ export function Requests({
         )}
       </section>
     </>
-  )
-}
-
-function FilterSelect({ label, leadingIcon, children, ...props }: ComponentProps<"select"> & {
-  label: string
-  leadingIcon?: ReactNode
-}) {
-  return (
-    <label className="filter-field">
-      <span>{label}</span>
-      <span className="filter-select" data-leading-icon={leadingIcon ? "" : undefined}>
-        {leadingIcon && <span className="filter-select-icon">{leadingIcon}</span>}
-        <select {...props}>{children}</select>
-        <ChevronDown className="filter-select-chevron" size={16} aria-hidden="true" />
-      </span>
-    </label>
   )
 }

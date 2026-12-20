@@ -30,6 +30,22 @@ export const depotCoordinates: Record<string, Coordinates> = {
 export const defaultDepotCoordinates: Coordinates = [101.555, 3.085]
 export const maintenanceYardCoordinates: Coordinates = [101.545, 3.138]
 export const mapDefaultCenter: Coordinates = [101.54, 3.09]
+export const mapDefaultBounds: readonly [Coordinates, Coordinates] = [
+  [101.425, 3.028],
+  [101.655, 3.155],
+]
+
+export type MapSelection =
+  | { kind: "request"; id: string }
+  | { kind: "tanker"; id: string }
+
+export function resolveMapSelectedTrip(view: Operations, selected?: MapSelection): Trip | undefined {
+  if (!selected) return undefined
+  if (selected.kind === "request") {
+    return view.activeTrips.find(({ requestId }) => requestId === selected.id)
+  }
+  return view.tankers.find(({ id }) => id === selected.id)?.trip
+}
 
 export type MapLayerFilter = "all" | "sites" | "tankers"
 export type MapStatusFilter = RequestStatus | FleetStatus | "outstanding"
@@ -78,8 +94,15 @@ export interface OperationsMapProjection {
   noMatches: boolean
 }
 
-const fleetStatuses = new Set<string>(["available", "assigned", "out of service"])
-const requestStatuses = new Set<string>(["queued", "en route", "blocked", "awaiting receipt", "fulfilled", "outstanding"])
+const fleetStatuses = new Set<FleetStatus>(["available", "assigned", "out of service"])
+const requestStatuses = new Set<RequestStatus | "outstanding">([
+  "queued",
+  "en route",
+  "blocked",
+  "awaiting receipt",
+  "fulfilled",
+  "outstanding",
+])
 const siteStatusSeverity: Record<RequestStatus, number> = {
   blocked: 0,
   queued: 1,
@@ -109,11 +132,11 @@ function tankerPosition(
 }
 
 function isFleetStatus(status: MapStatusFilter | undefined): status is FleetStatus {
-  return status !== undefined && fleetStatuses.has(status)
+  return status !== undefined && fleetStatuses.has(status as FleetStatus)
 }
 
 function isRequestStatus(status: MapStatusFilter | undefined): status is RequestStatus | "outstanding" {
-  return status !== undefined && requestStatuses.has(status)
+  return status !== undefined && requestStatuses.has(status as RequestStatus | "outstanding")
 }
 
 export function selectOperationsMap(
@@ -155,7 +178,7 @@ export function selectOperationsMap(
           extraCount: Math.max(0, matching.length - 1),
           outstanding: matching.reduce((total, record) => total + Math.max(0, record.outstanding), 0),
           status: primaryRequest.status,
-          hasCritical: matching.some(({ priority }) => priority === "critical"),
+          hasCritical: matching.some(({ priority, status: requestStatus }) => priority === "critical" && requestStatus === "queued"),
         }]
       })
     : []

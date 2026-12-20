@@ -25,7 +25,9 @@ test("operations map syncs filters, selections, tanker details, multi-request po
   await expect(page.getByText("Simulation · Synthetic Klang Valley locations")).toBeVisible()
 
   const legend = page.getByRole("region", { name: "Map legend" })
-  await expect(legend).toContainText("Critical / Blocked")
+  await expect(legend).toContainText("Critical (queued)")
+  await expect(legend).toContainText("Blocked")
+  await expect(legend).toContainText("Awaiting receipt")
   await expect(legend).toContainText("Available")
   await expect(legend).toContainText("Out of service")
 
@@ -82,12 +84,15 @@ test("operations map syncs filters, selections, tanker details, multi-request po
   await expect(page.getByRole("button", { name: /Bay Clinic · R-102/ })).toBeVisible()
   await expect(page.getByRole("button", { name: /Tanker T-04/ })).toBeVisible()
 
-  // Collapsing the list shows the Filtered indicator on the reopen toggle
-  await list.getByRole("button", { name: "Collapse list panel" }).click()
+  // Collapsing the list shows the Filtered indicator and moves focus cleanly between controls
+  const collapse = list.getByRole("button", { name: "Collapse list panel" })
+  await collapse.click()
   const reopen = page.getByRole("button", { name: /Show list.*Filtered/ })
   await expect(reopen).toBeVisible()
+  await expect(reopen).toBeFocused()
   await reopen.click()
   await expect(list).toBeVisible()
+  await expect(collapse).toBeFocused()
 
   // No matching records shows Clear filters and restores full view
   await list.getByRole("searchbox", { name: "Search" }).fill("Nowhere station")
@@ -107,6 +112,11 @@ test("operations map syncs filters, selections, tanker details, multi-request po
   await page.getByRole("link", { name: "Operations map", exact: true }).click()
   const multiPin = page.getByRole("button", { name: /Cedar Flats \(2 requests, 7,000 L remaining\)/ })
   await expect(multiPin).toContainText("+1")
+  await multiPin.click()
+  const firstPopupChoice = page.getByRole("dialog", { name: "Cedar Flats requests" }).getByRole("button").first()
+  await expect(firstPopupChoice).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(multiPin).toBeFocused()
   await multiPin.click()
   await page.getByRole("button", { name: /R-101.*5,000 L remaining/ }).click()
   await expect(page.getByRole("dialog", { name: "Cedar Flats" })).toContainText("R-101")

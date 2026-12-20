@@ -219,6 +219,19 @@ test("groups multiple requests at the same site into one marker with +N count an
   const filteredOut = selectOperationsMap(selectOperations(allFulfilled), { status: "queued", search: "Cedar" })
   expect(filteredOut.emptyQueue).toBe(false)
   expect(filteredOut.noMatches).toBe(true)
+
+  // Once a critical site is dispatched or fulfilled, its marker reflects active/fulfilled status instead of staying queued-critical.
+  const dispatchedBay = confirmDispatch(start, {
+    requestId: "R-102",
+    destination: "Bay Clinic",
+    plannedLitres: 4_000,
+    tankerId: "T-01",
+    eta: Date.parse("2026-12-17T09:20:00+08:00"),
+  })
+  if (!dispatchedBay.ok) throw new Error("Expected Bay Clinic dispatch to succeed")
+  const bayAfterDispatch = selectOperationsMap(selectOperations(dispatchedBay.scenario))
+    .siteMarkers.find(({ site }) => site.id === "bay")
+  expect(bayAfterDispatch).toMatchObject({ status: "en route", hasCritical: false })
 })
 
 
