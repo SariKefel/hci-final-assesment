@@ -5,22 +5,22 @@ import { useMemo, useState } from "react"
 import { AnimatedCounter } from "@/components/arc/animated-counter/animated-counter"
 import { Button } from "@/components/arc/button/button"
 import { selectDistrictAnalytics, type District } from "@/domain/analytics"
-import type { Scenario } from "@/domain/scenario"
+import type { Operations, Scenario } from "@/domain/scenario"
 import { age, litres, number } from "@/lib/format"
 import type { OpenRequest } from "./overview"
 import { Badge, EmptyRecords } from "./record-ui"
 
 export function Analytics({
   scenario,
-  initialDistrict,
+  view,
   onOpenRequest,
 }: {
   scenario: Scenario
-  initialDistrict?: District
+  view: Operations
   onOpenRequest: OpenRequest
 }) {
-  const analytics = useMemo(() => selectDistrictAnalytics(scenario), [scenario])
-  const [selectedDistrict, setSelectedDistrict] = useState<District | "all">(initialDistrict ?? "all")
+  const analytics = useMemo(() => selectDistrictAnalytics(scenario, view), [scenario, view])
+  const [selectedDistrict, setSelectedDistrict] = useState<District | "all">("all")
   const [activeVolume, setActiveVolume] = useState<BarChartDatum | null>(null)
   const [activeWait, setActiveWait] = useState<BarChartDatum | null>(null)
 
@@ -45,14 +45,6 @@ export function Analytics({
     [analytics],
   )
 
-  const tripCountByRequest = useMemo(() => {
-    const counts = new Map<string, number>()
-    for (const trip of scenario.trips) {
-      counts.set(trip.requestId, (counts.get(trip.requestId) ?? 0) + 1)
-    }
-    return counts
-  }, [scenario.trips])
-
   const inspectedRequests = useMemo(() => {
     if (selectedDistrict === "all") {
       return analytics.districts.flatMap((entry) => entry.requests)
@@ -66,6 +58,41 @@ export function Analytics({
   const activeWaitRow = activeWait
     ? analytics.districts.find(({ district }) => district === String(activeWait.district))
     : undefined
+
+  const summaryCards = [
+    {
+      title: "Original demand",
+      tone: "info" as const,
+      Icon: Scale,
+      value: <AnimatedCounter value={analytics.totals.requestedLitres} suffix=" L" />,
+      note: `Counted once across ${analytics.totals.requestCount} requests`,
+    },
+    {
+      title: "Delivered water",
+      tone: "success" as const,
+      Icon: CheckCircle2,
+      value: <AnimatedCounter value={analytics.totals.deliveredLitres} suffix=" L" />,
+      note: `${scenario.receipts.length} confirmed ${scenario.receipts.length === 1 ? "receipt" : "receipts"}`,
+    },
+    {
+      title: "Outstanding water",
+      tone: "primary" as const,
+      Icon: Droplets,
+      value: <AnimatedCounter value={analytics.totals.outstandingLitres} suffix=" L" />,
+      note: "Includes water in transit",
+    },
+    {
+      title: "Oldest queued wait",
+      tone: "warning" as const,
+      Icon: Clock3,
+      value: analytics.totals.oldestQueuedWaitMinutes !== null
+        ? age(analytics.totals.oldestQueuedWaitMinutes)
+        : "None waiting",
+      note: analytics.totals.oldestQueuedRequest
+        ? `${analytics.totals.oldestQueuedRequest.site.name} · ${analytics.totals.oldestQueuedRequest.site.district}`
+        : "No queued requests",
+    },
+  ]
 
   function inspectDistrict(district: District | "all") {
     setSelectedDistrict(district)
@@ -88,63 +115,18 @@ export function Analytics({
       </div>
 
       <section className="metric-grid" aria-label="District summary totals">
-        <Kpi className="metric" color="info">
-          <Kpi.Header className="metric-header">
-            <span className="metric-icon" data-tone="info">
-              <Scale aria-hidden="true" size={18} strokeWidth={1.85} />
-            </span>
-          </Kpi.Header>
-          <Kpi.Title className="metric-label">Original demand</Kpi.Title>
-          <Kpi.Value className="metric-value">
-            <AnimatedCounter value={analytics.totals.requestedLitres} suffix=" L" />
-          </Kpi.Value>
-          <p className="metric-note">Counted once across {analytics.totals.requestCount} requests</p>
-        </Kpi>
-
-        <Kpi className="metric" color="success">
-          <Kpi.Header className="metric-header">
-            <span className="metric-icon" data-tone="success">
-              <CheckCircle2 aria-hidden="true" size={18} strokeWidth={1.85} />
-            </span>
-          </Kpi.Header>
-          <Kpi.Title className="metric-label">Delivered water</Kpi.Title>
-          <Kpi.Value className="metric-value">
-            <AnimatedCounter value={analytics.totals.deliveredLitres} suffix=" L" />
-          </Kpi.Value>
-          <p className="metric-note">{scenario.receipts.length} confirmed {scenario.receipts.length === 1 ? "receipt" : "receipts"}</p>
-        </Kpi>
-
-        <Kpi className="metric" color="primary">
-          <Kpi.Header className="metric-header">
-            <span className="metric-icon" data-tone="primary">
-              <Droplets aria-hidden="true" size={18} strokeWidth={1.85} />
-            </span>
-          </Kpi.Header>
-          <Kpi.Title className="metric-label">Outstanding water</Kpi.Title>
-          <Kpi.Value className="metric-value">
-            <AnimatedCounter value={analytics.totals.outstandingLitres} suffix=" L" />
-          </Kpi.Value>
-          <p className="metric-note">Includes water in transit</p>
-        </Kpi>
-
-        <Kpi className="metric" color="warning">
-          <Kpi.Header className="metric-header">
-            <span className="metric-icon" data-tone="warning">
-              <Clock3 aria-hidden="true" size={18} strokeWidth={1.85} />
-            </span>
-          </Kpi.Header>
-          <Kpi.Title className="metric-label">Oldest queued wait</Kpi.Title>
-          <Kpi.Value className="metric-value">
-            {analytics.totals.oldestQueuedWaitMinutes !== null
-              ? age(analytics.totals.oldestQueuedWaitMinutes)
-              : "None waiting"}
-          </Kpi.Value>
-          <p className="metric-note">
-            {analytics.totals.oldestQueuedRequest
-              ? `${analytics.totals.oldestQueuedRequest.site.name} · ${analytics.totals.oldestQueuedRequest.site.district}`
-              : "No queued requests"}
-          </p>
-        </Kpi>
+        {summaryCards.map(({ title, tone, Icon, value, note }) => (
+          <Kpi className="metric" key={title}>
+            <Kpi.Header className="metric-header">
+              <span className="metric-icon" data-tone={tone}>
+                <Icon aria-hidden="true" size={18} strokeWidth={1.85} />
+              </span>
+            </Kpi.Header>
+            <Kpi.Title className="metric-label">{title}</Kpi.Title>
+            <Kpi.Value className="metric-value">{value}</Kpi.Value>
+            <p className="metric-note">{note}</p>
+          </Kpi>
+        ))}
       </section>
 
       <div className="analytics-grid">
@@ -282,7 +264,11 @@ export function Analytics({
               <BarChart.XAxis />
               <BarChart.Tooltip
                 labels={{ oldestQueuedWaitMinutes: "Oldest queued wait" }}
-                formatValue={(value) => (value > 0 ? age(value) : "No queued requests")}
+                formatValue={(value) =>
+                  activeWaitRow && activeWaitRow.oldestQueuedWaitMinutes === null
+                    ? "No queued requests"
+                    : age(value)
+                }
               />
             </BarChart>
           </div>
@@ -402,41 +388,37 @@ export function Analytics({
                 </tr>
               </thead>
               <tbody>
-                {inspectedRequests.map((record) => {
-                  const delivered = Math.max(0, record.requestedLitres - record.outstanding)
-                  const trips = tripCountByRequest.get(record.id) ?? 0
-                  return (
-                    <tr key={record.id}>
-                      <th scope="row">
-                        <button
-                          className="site-button"
-                          type="button"
-                          onClick={(event) => onOpenRequest(record, event.currentTarget)}
-                        >
-                          <span className="row-name">{record.site.name}</span>
-                          <span className="row-id">{record.id}</span>
-                        </button>
-                      </th>
-                      <td>{record.site.district}</td>
-                      <td><Badge state={record.status} /></td>
-                      <td className="num">{trips}</td>
-                      <td className="num">{litres(record.requestedLitres)}</td>
-                      <td className="num">{litres(delivered)}</td>
-                      <td className="num weight-semibold">{litres(record.outstanding)}</td>
-                      <td className="num">{age(record.ageMinutes)}</td>
-                      <td className="num">
-                        <button
-                          className="row-action"
-                          type="button"
-                          aria-label={`Inspect ${record.id} ${record.site.name}`}
-                          onClick={(event) => onOpenRequest(record, event.currentTarget)}
-                        >
-                          <ArrowUpRight size={17} aria-hidden="true" />
-                        </button>
-                      </td>
-                    </tr>
-                  )
-                })}
+                {inspectedRequests.map((record) => (
+                  <tr key={record.id}>
+                    <th scope="row">
+                      <button
+                        className="site-button"
+                        type="button"
+                        onClick={(event) => onOpenRequest(record, event.currentTarget)}
+                      >
+                        <span className="row-name">{record.site.name}</span>
+                        <span className="row-id">{record.id}</span>
+                      </button>
+                    </th>
+                    <td>{record.site.district}</td>
+                    <td><Badge state={record.status} /></td>
+                    <td className="num">{record.tripCount}</td>
+                    <td className="num">{litres(record.requestedLitres)}</td>
+                    <td className="num">{litres(record.delivered)}</td>
+                    <td className="num weight-semibold">{litres(record.outstanding)}</td>
+                    <td className="num">{age(record.ageMinutes)}</td>
+                    <td className="num">
+                      <button
+                        className="row-action"
+                        type="button"
+                        aria-label={`Inspect ${record.id} ${record.site.name}`}
+                        onClick={(event) => onOpenRequest(record, event.currentTarget)}
+                      >
+                        <ArrowUpRight size={17} aria-hidden="true" />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>

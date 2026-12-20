@@ -137,14 +137,17 @@ test("reconciles partial and final receipts without double-counting original dem
     requestedLitres: 15_000,
     deliveredLitres: 5_000,
     outstandingLitres: 10_000,
-    tripCount: 2,
-    receiptCount: 2,
     oldestQueuedWaitMinutes: 125,
     oldestQueuedRequest: { id: "R-103" },
   })
+  expect(afterFinal.districts[0].requests.find(({ id }) => id === "R-101")).toMatchObject({
+    tripCount: 2,
+    delivered: 5_000,
+    outstanding: 0,
+  })
 })
 
-test("reports null oldest queued wait when a district has no queued requests", () => {
+test("distinguishes null wait (no queued requests) from a 0-minute queued wait", () => {
   const start = createDemoScenario()
   const dispatchedBay = confirmDispatch(start, {
     requestId: "R-102",
@@ -155,13 +158,34 @@ test("reports null oldest queued wait when a district has no queued requests", (
   })
   if (!dispatchedBay.ok) throw new Error("Expected R-102 dispatch")
 
-  const analytics = selectDistrictAnalytics(dispatchedBay.scenario)
-  const klang = analytics.districts.find(({ district }) => district === "Klang")
-  expect(klang).toMatchObject({
+  const noneQueued = selectDistrictAnalytics(dispatchedBay.scenario)
+  expect(noneQueued.districts.find(({ district }) => district === "Klang")).toMatchObject({
     district: "Klang",
     queuedCount: 0,
     activeCount: 2,
     oldestQueuedWaitMinutes: null,
     oldestQueuedRequest: undefined,
+  })
+
+  const withFreshKlang = {
+    ...dispatchedBay.scenario,
+    requests: [
+      ...dispatchedBay.scenario.requests,
+      {
+        id: "R-105",
+        siteId: "bay" as const,
+        createdAt: dispatchedBay.scenario.now,
+        requestedLitres: 1_000,
+        priority: "standard" as const,
+        history: [{ at: dispatchedBay.scenario.now, description: "Request added to the queue." }],
+      },
+    ],
+  }
+  const freshQueued = selectDistrictAnalytics(withFreshKlang)
+  expect(freshQueued.districts.find(({ district }) => district === "Klang")).toMatchObject({
+    district: "Klang",
+    queuedCount: 1,
+    oldestQueuedWaitMinutes: 0,
+    oldestQueuedRequest: { id: "R-105" },
   })
 })

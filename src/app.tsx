@@ -158,11 +158,7 @@ export function App({ store }: { store: ScenarioStore }) {
 
   const replaceTanker = (review: ReplacementReview) => runCommand((current) => confirmReplacement(current, review))
 
-  const recordReceipt = async (review: ReceiptReview) => {
-    const result = await runCommand((current) => confirmReceipt(current, review))
-    if (result.ok) announce(result.message)
-    return result
-  }
+  const recordReceipt = (review: ReceiptReview) => runCommand((current) => confirmReceipt(current, review))
 
   async function reset() {
     if (resetting.current) return
@@ -313,9 +309,8 @@ export function App({ store }: { store: ScenarioStore }) {
           )}
           {page.id === "analytics" && (
             <Analytics
-              key={hash}
               scenario={scenario}
-              initialDistrict={districtFilter}
+              view={view}
               onOpenRequest={openRequest}
             />
           )}

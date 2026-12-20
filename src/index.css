@@ -546,6 +546,11 @@ button.app-button:hover:not(:disabled) {
   color: var(--info);
 }
 
+.metric-icon[data-tone="warning"] {
+  background: color-mix(in oklab, var(--warning) 11%, var(--card));
+  color: var(--warning);
+}
+
 .metric-arrow {
   color: var(--muted-foreground);
   transition: transform var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard);

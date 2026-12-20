@@ -113,7 +113,9 @@ export function createDemoScenario(): Scenario {
 
 export interface RequestRecord extends WaterRequest {
   site: Site
+  delivered: number
   outstanding: number
+  tripCount: number
   status: RequestStatus
   ageMinutes: number
   priorityRank: number | null
@@ -153,6 +155,10 @@ export function nextArrivalTime(trips: readonly Trip[]) {
 
 export function selectOperations(scenario: Scenario) {
   const activeTrips = scenario.trips.filter(({ state }) => state !== "completed")
+  const tripsByRequest = new Map<string, number>()
+  for (const trip of scenario.trips) {
+    tripsByRequest.set(trip.requestId, (tripsByRequest.get(trip.requestId) ?? 0) + 1)
+  }
   const deliveredByRequest = new Map<string, number>()
   for (const receipt of scenario.receipts) {
     const trip = scenario.trips.find(({ id }) => id === receipt.tripId)
@@ -166,14 +172,18 @@ export function selectOperations(scenario: Scenario) {
     if (!site) throw new Error(`Unknown site ${request.siteId} for ${request.id}.`)
 
     const visit = activeTrips.find(({ requestId }) => requestId === request.id)
-    const outstanding = request.requestedLitres - (deliveredByRequest.get(request.id) ?? 0)
+    const delivered = deliveredByRequest.get(request.id) ?? 0
+    const outstanding = request.requestedLitres - delivered
+    const tripCount = tripsByRequest.get(request.id) ?? 0
     return {
       ...request,
       site,
+      delivered,
       outstanding,
+      tripCount,
       status: visit && visit.state !== "completed" ? visit.state : outstanding > 0 ? "queued" : "fulfilled",
       ageMinutes: Math.floor((scenario.now - request.createdAt) / minute),
-      hasDispatched: hasDispatched(scenario.trips, request.id),
+      hasDispatched: tripCount > 0,
     }
   })
 

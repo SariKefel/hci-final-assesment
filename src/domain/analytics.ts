@@ -1,4 +1,4 @@
-import { oldestFirst, selectOperations, sites, type RequestRecord, type Scenario, type Site } from "./scenario"
+import { oldestFirst, selectOperations, sites, type Operations, type RequestRecord, type Scenario, type Site } from "./scenario"
 
 export type District = Site["district"]
 
@@ -16,8 +16,6 @@ export interface DistrictSummary {
   oldestQueuedWaitMinutes: number | null
   oldestQueuedRequest?: RequestRecord
   requests: readonly RequestRecord[]
-  tripCount: number
-  receiptCount: number
 }
 
 export interface DistrictAnalytics {
@@ -35,30 +33,7 @@ export interface DistrictAnalytics {
   }
 }
 
-export function selectDistrictAnalytics(scenario: Scenario): DistrictAnalytics {
-  const view = selectOperations(scenario)
-  const requestDistrict = new Map<string, District>(
-    view.requests.map((request) => [request.id, request.site.district]),
-  )
-  const tripDistrict = new Map<string, District>()
-  const tripCountByDistrict = new Map<District, number>()
-  const receiptCountByDistrict = new Map<District, number>()
-  const deliveredByDistrict = new Map<District, number>()
-
-  for (const trip of scenario.trips) {
-    const district = requestDistrict.get(trip.requestId)
-    if (!district) continue
-    tripDistrict.set(trip.id, district)
-    tripCountByDistrict.set(district, (tripCountByDistrict.get(district) ?? 0) + 1)
-  }
-
-  for (const receipt of scenario.receipts) {
-    const district = tripDistrict.get(receipt.tripId)
-    if (!district) continue
-    deliveredByDistrict.set(district, (deliveredByDistrict.get(district) ?? 0) + receipt.litres)
-    receiptCountByDistrict.set(district, (receiptCountByDistrict.get(district) ?? 0) + 1)
-  }
-
+export function selectDistrictAnalytics(scenario: Scenario, view: Operations = selectOperations(scenario)): DistrictAnalytics {
   const summaries: DistrictSummary[] = districts.map((district) => {
     const requests = view.requests.filter((request) => request.site.district === district)
     const queued = requests.filter(({ status }) => status === "queued").sort(oldestFirst)
@@ -73,13 +48,11 @@ export function selectDistrictAnalytics(scenario: Scenario): DistrictAnalytics {
       activeCount: active.length,
       fulfilledCount: fulfilled.length,
       requestedLitres: requests.reduce((sum, { requestedLitres }) => sum + requestedLitres, 0),
-      deliveredLitres: deliveredByDistrict.get(district) ?? 0,
+      deliveredLitres: requests.reduce((sum, { delivered }) => sum + delivered, 0),
       outstandingLitres: requests.reduce((sum, { outstanding }) => sum + Math.max(0, outstanding), 0),
       oldestQueuedWaitMinutes: oldestQueuedRequest ? oldestQueuedRequest.ageMinutes : null,
       oldestQueuedRequest,
       requests,
-      tripCount: tripCountByDistrict.get(district) ?? 0,
-      receiptCount: receiptCountByDistrict.get(district) ?? 0,
     }
   })
 

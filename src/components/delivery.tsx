@@ -132,10 +132,12 @@ export function Delivery({
       <div className="delivery-body">
         <div className="delivery-column">
           {notice && (
-            <p className="inline-success flex items-center gap-2">
-              <CheckCircle2 size={17} aria-hidden="true" />
-              {notice}
-            </p>
+            <div role="status" aria-live="polite" aria-atomic="true" className="correction-status">
+              <p className="inline-success flex items-center gap-2">
+                <CheckCircle2 size={17} aria-hidden="true" />
+                {notice}
+              </p>
+            </div>
           )}
           <dl className="detail-grid">
             <div>
@@ -209,9 +211,11 @@ export function Delivery({
                 <div>
                   <strong>Receipt final · {litres(receipt.litres)} delivered</strong>
                   <p className="subtle">
-                    {request.outstanding > 0
+                    {request.status === "queued"
                       ? `${litres(request.outstanding)} remains queued for ${request.id} with its original wait time.`
-                      : `${request.id} is closed as fulfilled with 0 L remaining.`}
+                      : request.outstanding > 0
+                        ? `${litres(request.outstanding)} remains outstanding for ${request.id} (${request.status}).`
+                        : `${request.id} is closed as fulfilled with 0 L remaining.`}
                   </p>
                 </div>
               </div>
@@ -222,7 +226,9 @@ export function Delivery({
                   size="sm"
                   onClick={(event) => onOpenRequest(request, event.currentTarget)}
                 >
-                  Open {request.id} to assign remaining {litres(request.outstanding)}
+                  {request.status === "queued"
+                    ? `Open ${request.id} to assign remaining ${litres(request.outstanding)}`
+                    : `View ${request.id}`}
                 </Button>
               )}
             </section>

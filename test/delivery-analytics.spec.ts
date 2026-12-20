@@ -76,8 +76,7 @@ test("validates receipts, supports keyboard review/cancel, completes two-trip di
   await confirmButton.focus()
   await page.keyboard.press("Enter")
 
-  await expect(page.getByRole("status").filter({ hasText: /Receipt recorded for D-101: 3,500 L delivered\.\s*1,500 L remaining for R-101\./ })).toBeVisible()
-  await expect(delivery1).toContainText("Receipt recorded for D-101: 3,500 L delivered. 1,500 L remaining for R-101.")
+  await expect(delivery1.getByRole("status")).toContainText("Receipt recorded for D-101: 3,500 L delivered. 1,500 L remaining for R-101.")
   await expect(delivery1).toContainText("Completed")
   await expect(delivery1).toContainText("Receipt final · 3,500 L delivered")
   await expect(delivery1.getByLabel("Delivered litres")).toHaveCount(0)
@@ -110,14 +109,17 @@ test("validates receipts, supports keyboard review/cancel, completes two-trip di
 
   const delivery2 = page.getByRole("region", { name: "Delivery D-102" })
   await expect(delivery2).toBeVisible()
+  // Revisiting D-101 while D-102 is en route reflects active follow-up status instead of claiming queued
+  await page.getByRole("link", { name: "D-101", exact: true }).click()
+  await expect(delivery1).toContainText("1,500 L remains outstanding for R-101 (en route).")
+  await page.getByRole("link", { name: "D-102", exact: true }).click()
   // In-transit 1,500 L stays included in outstanding demand (18,500 L)
   await demoAction(page, /Advance to selected ETA/)
   await expect(delivery2).toContainText("Awaiting receipt")
   await delivery2.getByLabel("Delivered litres").fill("1500")
   await delivery2.getByRole("button", { name: "Review receipt" }).click()
   await page.getByRole("dialog", { name: "Review delivery receipt" }).getByRole("button", { name: "Confirm receipt" }).click()
-  await expect(page.getByRole("status").filter({ hasText: /Receipt recorded for D-102: 1,500 L delivered\.\s*R-101 is fulfilled\./ })).toBeVisible()
-  await expect(delivery2).toContainText("Receipt recorded for D-102: 1,500 L delivered. R-101 is fulfilled.")
+  await expect(delivery2.getByRole("status")).toContainText("Receipt recorded for D-102: 1,500 L delivered. R-101 is fulfilled (0 L remaining).")
   await expect(delivery2).toContainText("Completed")
 
   // Reload and verify persistence and no replay controls

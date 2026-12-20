@@ -44,7 +44,7 @@ export function RequestDetails({
 
   const requestTrips = shown ? trips.filter(({ requestId }) => requestId === shown.id) : []
   const receiptsByTrip = new Map(receipts.map((receipt) => [receipt.tripId, receipt]))
-  const deliveredTotal = shown ? Math.max(0, shown.requestedLitres - shown.outstanding) : 0
+  const deliveredTotal = shown?.delivered ?? 0
 
   function closeEditor() {
     setEditing(false)

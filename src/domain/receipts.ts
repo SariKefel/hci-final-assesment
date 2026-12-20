@@ -5,13 +5,7 @@ export type ReceiptValidation =
   | { ok: true; litres: number }
   | { ok: false; error: string }
 
-export function validateReceiptLitres(raw: string, plannedLitres: number): ReceiptValidation {
-  const value = raw.trim()
-  if (!value) return { ok: false, error: "Enter the delivered litres." }
-  if (!/^\d+$/.test(value)) {
-    return { ok: false, error: `Enter a whole number from 1 to ${number(plannedLitres)}.` }
-  }
-  const quantity = Number(value)
+function validateDeliveredQuantity(quantity: number, plannedLitres: number): ReceiptValidation {
   if (!Number.isSafeInteger(quantity) || quantity < 1) {
     return { ok: false, error: `Enter a whole number from 1 to ${number(plannedLitres)}.` }
   }
@@ -19,6 +13,15 @@ export function validateReceiptLitres(raw: string, plannedLitres: number): Recei
     return { ok: false, error: `Delivered litres cannot exceed the planned ${litres(plannedLitres)}.` }
   }
   return { ok: true, litres: quantity }
+}
+
+export function validateReceiptLitres(raw: string, plannedLitres: number): ReceiptValidation {
+  const value = raw.trim()
+  if (!value) return { ok: false, error: "Enter the delivered litres." }
+  if (!/^\d+$/.test(value)) {
+    return { ok: false, error: `Enter a whole number from 1 to ${number(plannedLitres)}.` }
+  }
+  return validateDeliveredQuantity(Number(value), plannedLitres)
 }
 
 export interface ReceiptReview {
@@ -48,37 +51,34 @@ export function confirmReceipt(scenario: Scenario, review: ReceiptReview): Recei
   if (trip.requestId !== review.requestId || trip.tankerId !== review.tankerId || trip.plannedLitres !== review.plannedLitres) {
     return { ok: false, message: "The delivery details changed. Review the updated trip before confirming." }
   }
-  if (!Number.isSafeInteger(review.deliveredLitres) || review.deliveredLitres < 1) {
-    return { ok: false, message: `Enter a whole number from 1 to ${number(trip.plannedLitres)}.` }
-  }
-  if (review.deliveredLitres > trip.plannedLitres) {
-    return { ok: false, message: `Delivered litres cannot exceed the planned ${litres(trip.plannedLitres)}.` }
-  }
+
+  const quantityCheck = validateDeliveredQuantity(review.deliveredLitres, trip.plannedLitres)
+  if (!quantityCheck.ok) return { ok: false, message: quantityCheck.error }
 
   const view = selectOperations(scenario)
   const request = view.requests.find(({ id }) => id === trip.requestId)
   if (!request || request.outstanding <= 0) {
     return { ok: false, message: `${trip.requestId} no longer has an outstanding balance.` }
   }
-  if (review.deliveredLitres > request.outstanding) {
+  if (quantityCheck.litres > request.outstanding) {
     return { ok: false, message: `Delivered litres cannot exceed the remaining ${litres(request.outstanding)}.` }
   }
 
-  const remaining = request.outstanding - review.deliveredLitres
+  const remaining = request.outstanding - quantityCheck.litres
   const receipt: Receipt = {
     tripId: trip.id,
-    litres: review.deliveredLitres,
+    litres: quantityCheck.litres,
     confirmedAt: scenario.now,
   }
   const event = {
     at: scenario.now,
     description: remaining > 0
       ? `Receipt recorded for ${trip.id} (${trip.tankerId}): ${litres(receipt.litres)} delivered. ${litres(remaining)} remaining and requeued.`
-      : `Receipt recorded for ${trip.id} (${trip.tankerId}): ${litres(receipt.litres)} delivered. ${request.id} fulfilled.`,
+      : `Receipt recorded for ${trip.id} (${trip.tankerId}): ${litres(receipt.litres)} delivered. ${request.id} fulfilled (0 L remaining).`,
   }
   const message = remaining > 0
     ? `Receipt recorded for ${trip.id}: ${litres(receipt.litres)} delivered. ${litres(remaining)} remaining for ${request.id}.`
-    : `Receipt recorded for ${trip.id}: ${litres(receipt.litres)} delivered. ${request.id} is fulfilled.`
+    : `Receipt recorded for ${trip.id}: ${litres(receipt.litres)} delivered. ${request.id} is fulfilled (0 L remaining).`
 
   return {
     ok: true,
