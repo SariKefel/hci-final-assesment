@@ -8,6 +8,7 @@
     "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
+    "deploy": "bun run build && wrangler deploy",
     "test": "bun test src",
     "test:browser": "playwright test"
   },

@@ -1,4 +1,4 @@
-import { hasDispatched, nextArrivalTime, sites, type Scenario, type ScenarioEvent, type WaterRequest } from "./scenario"
+import { hasDispatched, nextArrivalTime, sites, type Scenario, type ScenarioEvent, type Trip, type WaterRequest } from "./scenario"
 
 export interface DemandInput {
   siteId: string
@@ -120,4 +120,45 @@ export function advanceClock(scenario: Scenario, target: number | "next ETA"): C
   })
 
   return { ok: true, scenario: { ...scenario, now, trips, requests } }
+}
+
+export type ArrivalResult =
+  | { ok: false; message: string }
+  | { ok: true; scenario: Scenario; trip: Trip; message: string }
+
+export function reportArrival(
+  scenario: Scenario,
+  selection: Pick<Trip, "id" | "instanceId" | "tankerId">,
+): ArrivalResult {
+  const trip = scenario.trips.find(({ id }) => id === selection.id)
+  if (!trip || trip.instanceId !== selection.instanceId || trip.tankerId !== selection.tankerId) {
+    return { ok: false, message: "This assignment changed. Check the current trip status before reporting arrival." }
+  }
+  if (trip.state !== "en route") {
+    return { ok: false, message: `Cannot report arrival while ${trip.id} is ${trip.state}.` }
+  }
+
+  const event: ScenarioEvent = {
+    at: scenario.now,
+    description: `${trip.tankerId} arrived on trip ${trip.id} (reported by driver).`,
+  }
+  const arrived: Trip = {
+    ...trip,
+    arrivedAt: scenario.now,
+    state: "awaiting receipt",
+    history: [...trip.history, event],
+  }
+
+  return {
+    ok: true,
+    trip: arrived,
+    message: `${trip.tankerId} marked arrived on ${trip.id}. Awaiting delivery receipt.`,
+    scenario: {
+      ...scenario,
+      trips: scenario.trips.map((record) => (record.id === trip.id ? arrived : record)),
+      requests: scenario.requests.map((record) =>
+        record.id === trip.requestId ? { ...record, history: [...record.history, event] } : record,
+      ),
+    },
+  }
 }

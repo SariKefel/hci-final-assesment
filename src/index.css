@@ -2568,3 +2568,192 @@ button.app-button:hover:not(:disabled) {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Role-specific workspaces (Tanker driver & Site representative) */
+.role-selector-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem;
+  max-width: 100%;
+}
+
+.role-selector-bar .filter-field {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.role-selector-bar .filter-select {
+  max-width: 100%;
+}
+
+.role-selector-bar .filter-select select {
+  max-width: 100%;
+}
+
+.role-status-banner {
+  margin-bottom: 1rem;
+  padding: 0.7rem 0.95rem;
+  border: 1px solid color-mix(in oklab, var(--success) 28%, var(--border));
+  border-radius: var(--radius-control);
+  background: color-mix(in oklab, var(--success) 8%, var(--card));
+}
+
+.role-alert-wrap {
+  margin-top: 1rem;
+}
+
+.role-card-stack {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.role-subcard {
+  display: grid;
+  gap: 0.9rem;
+  padding: 1rem 1.05rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--surface-muted);
+  min-width: 0;
+}
+
+.role-subcard .section-heading {
+  padding: 0;
+  border-bottom: none;
+}
+
+.role-subcard .detail-grid {
+  background: var(--card);
+}
+
+.metric-value-compact {
+  font-size: clamp(1.1rem, 1.8vw, 1.45rem) !important;
+  line-height: 1.2;
+}
+
+.driver-actions-panel {
+  display: grid;
+  gap: 0.65rem;
+  padding: 0.95rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--surface-muted);
+}
+
+.driver-action-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
+
+.driver-incidents {
+  display: grid;
+  gap: 0.65rem;
+  padding: 0 1.05rem 1.05rem;
+}
+
+.driver-incidents ul {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.site-callout {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  padding: 0.8rem 0.95rem;
+  border: 1px solid color-mix(in oklab, var(--info) 24%, var(--border));
+  border-radius: var(--radius-control);
+  background: color-mix(in oklab, var(--info) 7%, var(--card));
+}
+
+.site-callout svg {
+  margin-top: 0.12rem;
+  color: var(--info);
+}
+
+.site-callout strong {
+  display: block;
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+.site-callout-action {
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  border-color: color-mix(in oklab, var(--warning) 30%, var(--border));
+  background: color-mix(in oklab, var(--warning) 8%, var(--card));
+}
+
+.site-balance-figure {
+  font-size: 0.95rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  color: var(--foreground);
+  white-space: nowrap;
+}
+
+.site-table-scroll {
+  position: relative;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--card);
+}
+
+.site-table-scroll:focus-visible {
+  outline: var(--focus-outline-width) solid var(--focus-outline);
+  outline-offset: -2px;
+}
+
+.site-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+.site-table th,
+.site-table td {
+  padding: 0.68rem 0.85rem;
+  border-bottom: 1px solid var(--border-subtle);
+  text-align: left;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.site-table thead th {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted-foreground);
+  background: var(--surface-muted);
+}
+
+.site-table tbody tr:last-child th,
+.site-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.site-table .num-col {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.locked-field-label {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.locked-site-value {
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface-muted);
+  color: var(--foreground);
+  font-weight: 550;
+}

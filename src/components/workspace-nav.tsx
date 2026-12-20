@@ -1,7 +1,8 @@
-import { BarChart3, ClipboardList, Droplets, FlaskConical, LayoutGrid, Map as MapIcon, ShieldAlert, Truck, Waypoints } from "lucide-react"
+import { BarChart3, Building2, ClipboardCheck, ClipboardList, Droplets, FlaskConical, LayoutGrid, Map as MapIcon, ShieldAlert, Truck, Waypoints } from "lucide-react"
 import type { ReactNode } from "react"
 import { NavRail, useNavRail } from "panelui-web/nav-rail"
 import { Tooltip } from "@/components/arc/tooltip/tooltip"
+import type { DriverView, SiteView, WorkspaceRole } from "@/domain/roles"
 import type { Operations } from "@/domain/scenario"
 
 export const pages = [
@@ -14,7 +15,21 @@ export const pages = [
   { id: "analytics", label: "Analytics", Icon: BarChart3 },
 ] as const
 
+export const driverPages = [
+  { id: "driver-assignment", label: "My assignment", Icon: Truck },
+  { id: "driver-timeline", label: "Trip timeline", Icon: Waypoints },
+] as const
+
+export const sitePages = [
+  { id: "site-status", label: "Site status", Icon: Building2 },
+  { id: "site-requests", label: "My requests", Icon: ClipboardList },
+  { id: "site-verification", label: "Delivery verification", Icon: ClipboardCheck },
+] as const
+
 export type PageId = (typeof pages)[number]["id"]
+export type DriverPageId = (typeof driverPages)[number]["id"]
+export type SitePageId = (typeof sitePages)[number]["id"]
+export type WorkspacePageId = PageId | DriverPageId | SitePageId
 
 function SimulationFooter() {
   const { collapsed, mobile } = useNavRail()
@@ -41,7 +56,7 @@ function SimulationFooter() {
   )
 }
 
-export function TopbarNavControl() {
+export function TopbarNavControl({ brandHref = "#overview" }: { brandHref?: string }) {
   const { isMobile, collapsed } = useNavRail()
 
   return (
@@ -54,7 +69,7 @@ export function TopbarNavControl() {
         />
       )}
       {isMobile && (
-        <a className="topbar-brand" href="#overview">
+        <a className="topbar-brand" href={brandHref}>
           <span className="topbar-brand-mark" aria-hidden="true">
             <Droplets size={16} strokeWidth={2.2} />
           </span>
@@ -71,20 +86,71 @@ export function TopbarNavControl() {
   )
 }
 
+const roleShellMeta: Record<WorkspaceRole, { ariaLabel: string; groupLabel: string; subtitle: string; homeHref: string }> = {
+  coordinator: {
+    ariaLabel: "Dispatch workspace",
+    groupLabel: "Dispatch",
+    subtitle: "Water distribution",
+    homeHref: "#overview",
+  },
+  driver: {
+    ariaLabel: "Tanker driver workspace",
+    groupLabel: "Tanker driver",
+    subtitle: "Driver updates",
+    homeHref: "#driver-assignment",
+  },
+  site: {
+    ariaLabel: "Site representative workspace",
+    groupLabel: "Site representative",
+    subtitle: "Site contact",
+    homeHref: "#site-status",
+  },
+}
+
 export function WorkspaceShell({
+  role,
   pageId,
   view,
+  driverView,
+  siteView,
   children,
 }: {
-  pageId: PageId
+  role: WorkspaceRole
+  pageId: WorkspacePageId
   view: Operations
+  driverView?: DriverView
+  siteView?: SiteView
   children: ReactNode
 }) {
-  const counts: Partial<Record<PageId, { count: number; urgent?: boolean }>> = {
-    requests: { count: view.summary.queued },
-    deliveries: { count: view.summary.active },
-    incidents: { count: view.openIncidents.length, urgent: view.openIncidents.length > 0 },
-  }
+  const meta = roleShellMeta[role]
+  const navItems = role === "coordinator" ? pages : role === "driver" ? driverPages : sitePages
+
+  const counts: Partial<Record<WorkspacePageId, { count: number; urgent?: boolean }>> =
+    role === "coordinator"
+      ? {
+          requests: { count: view.summary.queued },
+          deliveries: { count: view.summary.active },
+          incidents: { count: view.openIncidents.length, urgent: view.openIncidents.length > 0 },
+        }
+      : role === "driver"
+        ? {
+            "driver-assignment": {
+              count: driverView?.activeTrip ? 1 : 0,
+              urgent: driverView?.activeTrip?.state === "blocked",
+            },
+            "driver-timeline": {
+              count: driverView?.trips.length ?? 0,
+            },
+          }
+        : {
+            "site-requests": {
+              count: siteView ? siteView.requests.filter(({ request }) => request.status !== "fulfilled").length : 0,
+            },
+            "site-verification": {
+              count: siteView?.summary.awaitingReceiptCount ?? 0,
+              urgent: (siteView?.summary.awaitingReceiptCount ?? 0) > 0,
+            },
+          }
 
   return (
     <NavRail.Provider
@@ -95,7 +161,7 @@ export function WorkspaceShell({
       className="app-shell"
     >
       <NavRail
-        aria-label="Dispatch workspace"
+        aria-label={meta.ariaLabel}
         expandedWidth="14.5rem"
         collapsedWidth="3.75rem"
         variant="tonal"
@@ -103,21 +169,21 @@ export function WorkspaceShell({
       >
         <NavRail.Header className="app-rail-header">
           <NavRail.Brand
-            href="#overview"
+            href={meta.homeHref}
             label="AquaDispatch"
             icon={<Droplets size={18} strokeWidth={2.15} aria-hidden="true" />}
           >
             <span className="brand-copy">
               <strong>AquaDispatch</strong>
-              <small>Water distribution</small>
+              <small>{meta.subtitle}</small>
             </span>
           </NavRail.Brand>
           <NavRail.Trigger />
         </NavRail.Header>
 
         <NavRail.Content>
-          <NavRail.Group label="Dispatch">
-            {pages.map(({ id, label, Icon }) => {
+          <NavRail.Group label={meta.groupLabel}>
+            {navItems.map(({ id, label, Icon }) => {
               const badge = counts[id]
               return (
                 <NavRail.Item

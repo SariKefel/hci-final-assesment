@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { advanceClock, correctRequest, createRequest } from "./commands"
+import { advanceClock, correctRequest, createRequest, reportArrival } from "./commands"
 import { confirmDispatch } from "./dispatch"
 import { confirmReplacement, triggerBreakdown } from "./incidents"
 import { createDemoScenario, minute, selectOperations } from "./scenario"
@@ -137,4 +137,41 @@ test("breakdown preserves active trip totals and replacement revises ETA from 09
   expect(replacedView.tankers.find(({ id }) => id === "T-01")).toMatchObject({ status: "out of service", trip: undefined })
   expect(replacedView.summary).toEqual({ queued: 2, active: 2, available: 1, outstanding: 22_000 })
   expect(triggerBreakdown(replaced.scenario, replaced.scenario.trips[1])).toMatchObject({ ok: false })
+})
+
+test("driver arrival report moves an en-route trip to awaiting receipt without reducing outstanding litres", () => {
+  const scenario = { ...createDemoScenario(), now: Date.parse("2026-12-17T09:12:00+08:00") }
+  const trip = scenario.trips[0]
+
+  const arrived = reportArrival(scenario, trip)
+  expect(arrived.ok).toBe(true)
+  if (!arrived.ok) throw new Error("Expected D-100 arrival report to succeed")
+
+  expect(arrived.scenario.now).toBe(scenario.now)
+  expect(arrived.scenario.trips[0]).toMatchObject({
+    id: "D-100",
+    state: "awaiting receipt",
+    arrivedAt: scenario.now,
+  })
+  expect(arrived.scenario.trips[0].history.at(-1)).toEqual({
+    at: scenario.now,
+    description: "T-04 arrived on trip D-100 (reported by driver).",
+  })
+  expect(arrived.scenario.requests.find(({ id }) => id === "R-104")?.history.at(-1)).toEqual({
+    at: scenario.now,
+    description: "T-04 arrived on trip D-100 (reported by driver).",
+  })
+  expect(selectOperations(arrived.scenario).summary).toEqual({
+    queued: 3,
+    active: 1,
+    available: 3,
+    outstanding: 22_000,
+  })
+
+  // Repeating arrival or reporting arrival on a blocked or stale trip is rejected with no state change.
+  expect(reportArrival(arrived.scenario, arrived.scenario.trips[0])).toMatchObject({ ok: false })
+  const broken = triggerBreakdown(scenario, trip)
+  if (!broken.ok) throw new Error("Expected breakdown on D-100 to succeed")
+  expect(reportArrival(broken.scenario, broken.scenario.trips[0])).toMatchObject({ ok: false })
+  expect(reportArrival(scenario, { ...trip, instanceId: "stale-instance" })).toMatchObject({ ok: false })
 })

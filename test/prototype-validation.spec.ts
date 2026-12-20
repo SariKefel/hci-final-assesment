@@ -185,6 +185,7 @@ async function auditNormalTextContrast(page: Page): Promise<ContrastViolation[]>
 async function waitForDialogSettled(dialog: Locator) {
   await expect(dialog).toBeVisible()
   await expect.poll(() => dialog.evaluate((el) => parseFloat(getComputedStyle(el).opacity))).toBeGreaterThanOrEqual(0.99)
+  await dialog.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(undefined)))))
 }
 
 test("all seven connected views, drawers and review dialogs meet WCAG AA 4.5:1 normal text contrast", async ({ page }) => {
@@ -361,7 +362,7 @@ test("supports logical Tab keyboard order, visible focus, Escape cancel and focu
   await expect(reviewReplacementBtn).toHaveCSS("outline-style", "solid")
   await page.keyboard.press("Enter")
   const reviewReplacementDialog = page.getByRole("dialog", { name: "Review replacement" })
-  await expect(reviewReplacementDialog).toBeVisible()
+  await waitForDialogSettled(reviewReplacementDialog)
   await page.keyboard.press("Escape")
   await expect(reviewReplacementDialog).toHaveCount(0)
   await expect(reviewReplacementBtn).toBeFocused()
@@ -387,7 +388,7 @@ test("supports logical Tab keyboard order, visible focus, Escape cancel and focu
   await page.keyboard.press("Enter")
 
   const reviewReceiptDialog = page.getByRole("dialog", { name: "Review delivery receipt" })
-  await expect(reviewReceiptDialog).toBeVisible()
+  await waitForDialogSettled(reviewReceiptDialog)
   await expect(reviewReceiptDialog.getByRole("button", { name: "Close dialog" })).toBeFocused()
   await page.keyboard.press("Escape")
   await expect(reviewReceiptDialog).toHaveCount(0)

@@ -3,12 +3,13 @@ import { Alert } from "@/components/arc/alert/alert"
 import { Button } from "@/components/arc/button/button"
 import { Input } from "@/components/arc/input/input"
 import type { NewRequestInput, RequestErrors } from "@/domain/commands"
-import { sites, type RequestRecord } from "@/domain/scenario"
+import { sites, type RequestRecord, type Site } from "@/domain/scenario"
 
 export type SaveDemand = (input: NewRequestInput) => Promise<RequestErrors | undefined>
 
-export function RequestForm({ request, onSave, onCancel }: {
+export function RequestForm({ request, lockedSite, onSave, onCancel }: {
   request?: RequestRecord
+  lockedSite?: Site
   onSave: SaveDemand
   onCancel: () => void
 }) {
@@ -59,12 +60,22 @@ export function RequestForm({ request, onSave, onCancel }: {
   return (
     <form ref={formRef} className="demand-form" onSubmit={submit} noValidate>
       <div className="form-field">
-        <label htmlFor="demand-site">Delivery site</label>
-        <select name="siteId" id="demand-site" defaultValue={request?.siteId ?? ""} required {...errorProps("siteId")}>
-          <option value="">Choose a site</option>
-          {sites.map((site) => <option key={site.id} value={site.id}>{site.name} · {site.district}</option>)}
-        </select>
-        {fieldError("siteId")}
+        {lockedSite ? (
+          <>
+            <span className="locked-field-label">Delivery site</span>
+            <p className="locked-site-value">{lockedSite.name} · {lockedSite.district}</p>
+            <input type="hidden" name="siteId" value={lockedSite.id} />
+          </>
+        ) : (
+          <>
+            <label htmlFor="demand-site">Delivery site</label>
+            <select name="siteId" id="demand-site" defaultValue={request?.siteId ?? ""} required {...errorProps("siteId")}>
+              <option value="">Choose a site</option>
+              {sites.map((site) => <option key={site.id} value={site.id}>{site.name} · {site.district}</option>)}
+            </select>
+            {fieldError("siteId")}
+          </>
+        )}
       </div>
       <div className="form-field">
         <Input
