@@ -25,9 +25,9 @@ The proposed workflow still needs validation with users.
 
 | Level | Commitment |
 | --- | --- |
-| P0 · Required for the demo | All seven views, one connected dispatch workflow, simulated incidents, delivery receipts, keyboard access, local persistence and reset. |
+| P0 · Required for the demo | All seven coordinator views, role-tailored views for Tanker driver and Site representative via a persistent no-login role switcher, one connected dispatch workflow, simulated incidents, delivery receipts, keyboard access, local persistence and reset. |
 | P1 · After P0 passes | Optional moving tanker markers, comparison between districts over time and a downloadable activity log. |
-| P2 · Future exploration | Driver interface, multilingual views and concurrent dispatchers after user research. |
+| P2 · Future exploration | Multilingual views and concurrent multi-user dispatchers after user research. |
 | Outside this prototype | Real dispatch, GPS, traffic routing, automated allocation, water quality assessment, payments, authentication and server infrastructure. |
 
 ### How to use this document
@@ -46,13 +46,20 @@ This document guides development and does not replace the assessed report.
 
 ## 02. Users and dispatch workflow
 
-**Primary user · Water distribution coordinator.**
+**Primary user · Water distribution coordinator (default role).**
 During an outage, the coordinator compares incoming requests, checks limited fleet capacity and responds to interruptions while keeping site contacts informed.
 Design for a laptop or desktop, frequent task switching and a need to resume interrupted work.
 
+**Tanker driver (separate role view · simulated trip updates).**
+In the Tanker driver view, a participant picks a fictional vehicle (`T-01` to `T-05`) to see its current staging point, maintenance status or active assignment (destination, planned volume, ETA and trip timeline), and to submit simulated trip updates such as reporting a breakdown on an en-route trip or marking arrival.
+Drivers cannot triage other requests, reassign fleet vehicles or alter delivery receipts.
+
+**Site representative / community contact (separate role view · delivery status and verification).**
+In the Site representative view, a participant picks a fictional delivery site (`Cedar Flats`, `Bay Clinic`, `Lake Hall` or `Hill Court`) to view their site’s queued requests, live delivery status and ETA (including breakdown delays and revised replacement ETAs), and delivered versus outstanding litres still owed.
+Site representatives can submit a new water request for their site and confirm received litres when a tanker arrives, without seeing or editing other sites’ allocations or fleet assignments.
+
 **Secondary user · Operations supervisor.**
-The supervisor reviews unresolved requests, incident history and differences in waiting times across districts using the same interface.
-Drivers and site representatives supply simulated updates.
+The supervisor reviews unresolved requests, incident history and differences in waiting times across districts through the coordinator workspace’s Overview, Incidents and Analytics views.
 Residents are beneficiaries.
 
 ### Hierarchical Task Analysis inputs
@@ -84,9 +91,19 @@ The user descriptions and ordering rules are working assumptions.
 
 ## 03. Interface and navigation
 
-Open directly on **Overview** in a labelled simulation.
-Use persistent navigation, the simulation time in Malaysia time (MYT), an open incident count and a separate Demo controls menu.
+Open directly on **Overview** in the **Coordinator** role in a labelled simulation.
+Use persistent navigation, a persistent no-login **Role switcher** (`Coordinator`, `Tanker driver`, `Site representative`), the simulation time in Malaysia time (MYT), an open incident count and a separate Demo controls menu.
 Show the selected request ID, destination and remaining litres throughout assignment and recovery.
+
+### Role views and permissions
+
+Each role renders focused navigation, a role-tailored home view and scoped actions over the same shared browser state so changes in one role immediately update the others.
+
+| Role | Navigation & focus | Permitted actions |
+| --- | --- | --- |
+| Water distribution coordinator (default) | All seven dispatch views (`Overview`, `Operations map`, `Water requests`, `Fleet`, `Deliveries`, `Incidents`, `Analytics`). | Create/correct requests, triage and assign tankers, replace broken-down tankers, verify receipts and inspect district analytics. |
+| Tanker driver | Vehicle selector (`T-01`–`T-05`), `My assignment` overview and `Trip timeline` (read-only route/destination details). | Inspect assigned trip and ETA, report a breakdown on an en-route trip (opening an incident) and report arrival when due. No fleet reassignment or receipt editing. |
+| Site representative | Site selector (`Cedar Flats`, `Bay Clinic`, `Lake Hall`, `Hill Court`), `Site status` overview, `My requests` and `Delivery verification`. | Track site queue status, live/revised ETA and remaining litres owed, submit a new request for the selected site and record/confirm delivered litres on an arrived trip. No access to other sites’ requests or fleet allocation. |
 
 ### Seven connected views
 
@@ -146,6 +163,7 @@ Each row defines an observable result that must hold across views after confirma
 | FR-11 | Accept one receipt per arrived trip for a positive whole number of litres up to its planned volume. | Reject 5,001 L against 5,000 L. Confirming 3,500 L releases the vehicle and queues 1,500 L. |
 | FR-12 | Close a request only at zero balance and retain every trip and receipt. | A second trip delivering 1,500 L fulfils R-101. Replaying a receipt changes nothing. |
 | FR-13 | Recompute district figures from requests and receipts. | After both receipts, the district gains exactly 5,000 L delivered. The original demand is counted once. |
+| FR-14 | Provide a persistent no-login role switcher (`Coordinator`, `Tanker driver`, `Site representative`) with focused navigation, role-tailored views and scoped permissions over the shared state. | Default to Coordinator. Switching to Driver (`T-01` on `D-101`) allows reporting a breakdown; switching to Site representative (`Cedar Flats`) shows the revised `09:35 MYT` ETA and lets the contact confirm `3,500 L` on arrival, leaving `1,500 L` queued across all roles. Reset returns to Coordinator at `09:00 MYT`. |
 
 ## 05. Simulation and demonstration
 
@@ -251,7 +269,7 @@ No external application API is required.
 | NFR-02 | Normal text shall meet a 4.5 to 1 contrast target. Pair colour with text and icons, label fields, announce errors and status changes, and provide a table for each chart. |
 | NFR-03 | At 1280 × 720 and 1440 × 900, primary actions shall remain reachable without horizontal page scrolling. At 200% zoom, panels shall reflow and long tables may scroll within their region. |
 | NFR-04 | Local actions shall give visible feedback within 200 ms in at least 19 of 20 trials on the test laptop. The request list shall remain usable while map tiles load or fail. |
-| NFR-05 | Confirmed changes shall survive reload. Reset shall require confirmation, restore the exact scenario, clear filters and return to Overview. If storage is blocked, show a session-only notice. |
+| NFR-05 | Confirmed changes shall survive reload. Reset shall require confirmation, restore the exact scenario, return to the Coordinator role, clear filters and return to Overview. If storage is blocked, show a session-only notice. |
 | NFR-06 | The prototype shall label simulated data throughout, collect no personal details and send no operational messages. Use synthetic locations and predefined reason choices. |
 | NFR-07 | Demo controls shall offer advance five minutes, advance to selected ETA, trigger breakdown and reset. Disable invalid actions with explanations and keep them outside normal dispatch controls. |
 
